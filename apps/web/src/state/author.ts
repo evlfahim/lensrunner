@@ -25,7 +25,6 @@ import {
   type LevelFile,
   type RunState,
   type SchemaIssue,
-  type SchemaResult,
   type SolutionMove,
 } from "@lensrunner/core";
 
@@ -36,9 +35,7 @@ function clone<T>(value: T): T {
 
 /** Find an element by id across `elements` and `receivers`. */
 function findElement(doc: LevelFile, id: string): ElementData | undefined {
-  return (
-    doc.elements.find((el) => el.id === id) ?? doc.receivers.find((el) => el.id === id)
-  );
+  return doc.elements.find((el) => el.id === id) ?? doc.receivers.find((el) => el.id === id);
 }
 
 /** Remove an element by id from whichever list holds it. */
@@ -217,8 +214,8 @@ export function createAuthorSession(doc: unknown): AuthorSession {
       const issues: string[] = [];
       try {
         const solved = applySolution(state.level, state.level.solution.moves);
-        state.level.elements = solved.elements;
-        state.level.receivers = solved.receivers;
+        state.level.elements = solved.elements ?? [];
+        state.level.receivers = solved.receivers ?? [];
       } catch (err) {
         issues.push(err instanceof Error ? err.message : String(err));
       }
@@ -235,7 +232,10 @@ export function createAuthorSession(doc: unknown): AuthorSession {
         return {
           ok: false,
           issues: [
-            { path: "", message: `invalid JSON: ${err instanceof Error ? err.message : String(err)}` },
+            {
+              path: "",
+              message: `invalid JSON: ${err instanceof Error ? err.message : String(err)}`,
+            },
           ],
         };
       }

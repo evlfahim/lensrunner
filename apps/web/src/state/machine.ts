@@ -29,13 +29,7 @@ import type { Persistence, ProgressMap, Settings } from "./persistence.js";
 
 /** The screens of the machine. */
 export type GameStateName =
-  | "title"
-  | "levelSelect"
-  | "running"
-  | "paused"
-  | "results"
-  | "finale"
-  | "author";
+  "title" | "levelSelect" | "running" | "paused" | "results" | "finale" | "author";
 
 /** What the results screen shows. */
 export interface ResultsData {

@@ -103,6 +103,19 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
   independent gain buses (master / ambience / effects) with clamped volume
   setters and mute; DOM-agnostic via an `AudioContextLike` interface so tests
   inject a fake context and the headless benchmark never touches WebAudio.
+- `state/author.ts` — the pure author-mode session: `createAuthorSession`
+  deep-copies a level document and supports place/move/rotate/remove edits,
+  applying the authored solution, pretty-JSON export/import (schema-checked,
+  never throws), quick draft checks and full solvability checks. `checkDraft`
+  detects accidental completion — a draft that wins with zero moves — and
+  returns human-readable warnings.
+- `state/authorEditor.ts` — the DOM level editor: one row per element with
+  rotate/remove buttons, a placement form, apply-solution and solvability
+  buttons, a JSON export/import textarea, and warning banners (including the
+  accidental-completion warning) announced through the ARIA live region.
+  Reached from the title screen ("Author mode") or the ✎ edit button on each
+  level-select row; the editor works on a private session copy so campaign
+  levels are never mutated.
 - `main.ts` wires it all together: the frame loop only simulates while the
   machine is in "running", Escape/P toggles pause, F toggles the physics
   overlay (persisted), M toggles audio mute (persisted), run events (focus
@@ -118,7 +131,7 @@ budget.
 
 ## Status
 
-Steps 1–15 of the plan are complete:
+Steps 1–16 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -148,4 +161,8 @@ Steps 1–15 of the plan are complete:
   ping, receiver-charge, photon-death and run-won cues, with independent
   master/ambience/effects volumes and a mute setting (M key or the level-
   select panel), all persisted.
-- Author mode and the remaining hardening land in later steps.
+- Author mode is implemented: in-browser level editor with element rows,
+  placement form, apply-authored-solution, JSON export/import, and
+  accidental-completion warnings surfaced inline; campaign levels are never
+  mutated by authoring.
+- The remaining accessibility/performance hardening lands in later steps.

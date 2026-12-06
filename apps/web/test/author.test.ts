@@ -114,6 +114,16 @@ function findText(root: HTMLElement, text: string): HTMLElement | undefined {
   return undefined;
 }
 
+/** Find the first element (any tag) whose aria-label matches (depth-first). */
+function findByAria(root: HTMLElement, aria: string): HTMLElement | undefined {
+  if ((root as unknown as { _aria?: string })._aria === aria) return root;
+  for (const child of root.children) {
+    const found = findByAria(child, aria);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** Find the first textarea (depth-first). */
 function findTextarea(root: HTMLElement): HTMLTextAreaElement | undefined {
   for (const child of root.children) {
@@ -227,9 +237,7 @@ describe("author: session", () => {
     const bad = session.importJson("{ not json");
     expect(bad.ok).toBe(false);
     expect(bad.issues.length).toBeGreaterThan(0);
-    const wrongVersion = session.importJson(
-      JSON.stringify({ ...reflection, version: 2 }),
-    );
+    const wrongVersion = session.importJson(JSON.stringify({ ...reflection, version: 2 }));
     expect(wrongVersion.ok).toBe(false);
     expect(JSON.stringify(session.level)).toBe(before);
   });
@@ -478,15 +486,8 @@ describe("author: machine and overlay", () => {
     const { nodes, machine } = boot();
     findButton(nodes.root, "Start")!.click();
     // The edit button's aria-label is "Edit <level name> in author mode".
-    const edit = nodes.root.children
-      .flatMap((row) => row.children)
-      .flatMap((row) => row.children)
-      .find(
-        (child) =>
-          child.tagName === "BUTTON" &&
-          (child as unknown as { _aria?: string })._aria ===
-            `Edit ${reflection.name} in author mode`,
-      );
+    const edit = findByAria(nodes.root, `Edit ${reflection.name} in author mode`) as
+      HTMLButtonElement | undefined;
     expect(edit).toBeDefined();
     (edit as HTMLButtonElement).click();
     expect(machine.state.screen).toBe("author");
