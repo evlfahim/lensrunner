@@ -221,7 +221,7 @@ Because the engine is authoritative and UI-independent, hosts may also skip the 
 
 ## Status
 
-Steps 1–18 of the plan are complete:
+Steps 1–19 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the deterministic per-channel ray tracer (`src/tracer`), and the run simulation (`src/run/simulate.ts` — photon advancing along the traced polyline, dying on beam-break/sub-threshold energy, charging at focal points, locking color-keyed receivers from any captured beam) are all implemented and tested.
 - The level schema, six tutorial levels (Reflection, Refraction, Focus, Dispersion, TIR, Mixed) and the solvability harness are in place; every shipped level is proven solvable by its authored solution and proven not to complete untouched.
