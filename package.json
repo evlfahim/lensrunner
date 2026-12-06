@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -b packages/core apps/web"
+    "typecheck": "tsc -b packages/core apps/web",
+    "bench:render": "npm run bench:render --workspace @lensrunner/web"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

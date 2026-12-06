@@ -7,9 +7,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "bench:render": "vite-node scripts/bench-render.ts"
   },
   "dependencies": {
     "@lensrunner/core": "*"
+  },
+  "devDependencies": {
+    "canvas": "^3.2.3"
   }
 }

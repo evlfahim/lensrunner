@@ -26,6 +26,7 @@ apps/web        @lensrunner/web  — Canvas 2D renderer, input and game states (
 | `npm run lint`            | ESLint over the repo              |
 | `npm run format`          | Prettier write                    |
 | `npm run typecheck`       | `tsc -b` across projects          |
+| `npm run bench:render`    | Frame-time benchmark (60fps gate) |
 
 ## Levels and solvability
 
@@ -47,9 +48,33 @@ The solvability harness (`solvability.ts`) proves each level is a real puzzle:
 `packages/core/test/solvability.test.ts` runs the harness over every level file
 on disk plus unit tests for the harness itself.
 
+## Renderer (`apps/web`)
+
+The Canvas 2D renderer lives in `apps/web/src/render`:
+
+- `renderer.ts` — pure frame drawing: additive-glow beams (wide dim pass +
+  bright core pass with `globalCompositeOperation = "lighter"` so overlapping
+  channels add toward white), element glyphs (mirrors, lenses, prisms, slits,
+  splitters, absorbers, gates), color-keyed receivers with lock glow, the
+  photon with a radial glow, and a screen-space HUD (time, score, beam
+  intensity, charge, receiver tally).
+- `camera.ts` — world↔pixel mapping (y-up world, y-down canvas), exponential
+  smoothing follow of the photon, clamped to level bounds.
+- `game.ts` — the frame loop: fixed-timestep run simulation, continuous
+  re-trace every frame (including while dragging), camera follow, render.
+  `createGame(ctx, levelDoc, opts)` takes any 2D context, so the headless
+  benchmark drives the exact browser code path.
+- `palette.ts` — channel/glyph/HUD colors, isolated for a future colorblind
+  palette swap.
+
+`npm run bench:render` runs 600 measured frames (after 120 warmup) against a
+node-canvas context while wiggling a mirror every frame (continuous re-trace
+worst case) and fails if the p95 or mean frame time exceeds the 16.67 ms
+60fps budget.
+
 ## Status
 
-Steps 1–9 of the plan are complete:
+Steps 1–11 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -60,5 +85,7 @@ Steps 1–9 of the plan are complete:
   Dispersion, TIR, Mixed) and the solvability harness are in place; every
   shipped level is proven solvable by its authored solution and proven not to
   complete untouched.
-- The Canvas 2D renderer, input, game states, audio and author mode land in
-  later steps.
+- The Canvas 2D renderer (additive-glow beams, element glyphs, receivers, HUD,
+  camera follow, continuous re-trace while dragging) is implemented and
+  benchmarked at 60fps (`npm run bench:render`).
+- Full input handling, game states, audio and author mode land in later steps.
