@@ -1,21 +1,37 @@
-import { CORE_VERSION, LEVEL_FILES, type ElementKind } from "@lensrunner/core";
-import { createGame, startLoop } from "./render/game.js";
+import {
+  CORE_VERSION,
+  LEVEL_FILES,
+  parseLevelFile,
+  type ElementKind,
+  type LevelFile,
+} from "@lensrunner/core";
+import { createGame, type Game } from "./render/game.js";
 import {
   attachDom,
   createInputController,
   domInputTarget,
   type InputController,
 } from "./input/input.js";
+import {
+  createGameMachine,
+  createOverlay,
+  createPersistence,
+  createStorage,
+  createRunMonitor,
+  type GameMachine,
+  type Overlay,
+  type RunMonitor,
+} from "./state/index.js";
 
 /**
  * Thin Canvas 2D adapter. The engine (@lensrunner/core) stays authoritative;
  * this file only draws and forwards events.
  *
- * Boots the first campaign level, runs the fixed-timestep game loop and wires
- * the full input controller: drag to move, wheel/Q/E to rotate, arrow keys to
- * nudge, Delete to remove, Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z for undo/redo, R to
- * reset the run, Shift+R to restore the level. Touch gets a large grab radius
- * plus on-screen rotate/reset buttons.
+ * Boots the game-state machine (title → level select → running ⇄ paused →
+ * results → finale), the DOM overlay screens and localStorage persistence,
+ * then runs the fixed-timestep game loop only while the machine is in the
+ * "running" screen. The run monitor scores each finished run and hands it to
+ * the machine, which persists records and shows the results screen.
  */
 
 const CANVAS_W = 960;
@@ -25,29 +41,97 @@ const SCALE = 60; // pixels per world unit
 /** Inventory kinds offered as placeable optics. */
 const INVENTORY_KINDS: ElementKind[] = ["mirror", "lens", "prism", "slit", "splitter", "absorber"];
 
-function boot(): void {
-  const canvas = document.getElementById("bench");
-  if (!(canvas instanceof HTMLCanvasElement)) {
-    throw new Error("LensRunner: #bench canvas not found");
+/** The live run: game + input + monitor, rebuilt for every level entry. */
+interface LiveRun {
+  game: Game;
+  input: InputController;
+  monitor: RunMonitor;
+  detachDom: () => void;
+}
+
+/** Get a required element by id (throws when missing). */
+function requireElement(id: string, label: string): HTMLElement {
+  const el = document.getElementById(id);
+  if (!(el instanceof HTMLElement)) {
+    throw new Error(`LensRunner: #${label} element not found`);
   }
+  return el;
+}
+
+/** Get an optional element by id (null when missing). */
+function optionalElement(id: string): HTMLElement | null {
+  const el = document.getElementById(id);
+  return el instanceof HTMLElement ? el : null;
+}
+
+function boot(): void {
+  const canvasEl = requireElement("bench", "bench");
+  if (!(canvasEl instanceof HTMLCanvasElement)) {
+    throw new Error("LensRunner: #bench is not a canvas");
+  }
+  const canvas: HTMLCanvasElement = canvasEl;
   canvas.width = CANVAS_W;
   canvas.height = CANVAS_H;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
+  const maybeCtx = canvas.getContext("2d");
+  if (!maybeCtx) {
     throw new Error("LensRunner: 2D context unavailable");
   }
+  const ctx: CanvasRenderingContext2D = maybeCtx;
 
-  const game = createGame(ctx, LEVEL_FILES[0], {
-    width: CANVAS_W,
-    height: CANVAS_H,
-    scale: SCALE,
+  const overlayRoot = requireElement("overlay", "overlay");
+  const toolbar = optionalElement("inventory");
+  const touchBar = optionalElement("touch-controls");
+  const status = optionalElement("status");
+
+  // --- State machine + persistence. ---
+  const levels: LevelFile[] = LEVEL_FILES.map((doc) => parseLevelFile(doc));
+  const persistence = createPersistence(createStorage());
+  const machine: GameMachine = createGameMachine({ levels, persistence });
+
+  let live: LiveRun | null = null;
+
+  // --- Overlay screens (title, level select, pause, results, finale). ---
+  const overlay: Overlay = createOverlay({
+    nodes: { root: overlayRoot, canvas, toolbar, touchBar, status },
+    machine,
+    levels,
+    onEnterRun: (level) => enterRun(level),
+    onLeaveRun: () => leaveRun(),
   });
 
-  const input: InputController = createInputController(game, domInputTarget(canvas, game.camera));
-  attachDom(input, canvas);
+  /** Build a fresh game/input/monitor for a level and arm the monitor. */
+  function enterRun(level: LevelFile): void {
+    leaveRun();
+    const game = createGame(ctx, level, {
+      width: CANVAS_W,
+      height: CANVAS_H,
+      scale: SCALE,
+    });
+    const input = createInputController(game, domInputTarget(canvas, game.camera));
+    const detachDom = attachDom(input, canvas);
+    const monitor = createRunMonitor(game, {
+      onFinish(result) {
+        machine.finishRun({
+          won: result.won,
+          score: result.score,
+          time: result.time,
+          levelId: level.id,
+        });
+        overlay.refresh();
+      },
+    });
+    monitor.arm(level.elements.length);
+    live = { game, input, monitor, detachDom };
+  }
+
+  /** Tear down the live run (input listeners + game). */
+  function leaveRun(): void {
+    if (!live) return;
+    live.detachDom();
+    live = null;
+  }
 
   // --- Inventory toolbar: place optics at the camera center. ---
-  const toolbar = document.getElementById("inventory");
   if (toolbar) {
     for (const kind of INVENTORY_KINDS) {
       const button = document.createElement("button");
@@ -55,71 +139,69 @@ function boot(): void {
       button.textContent = `+ ${kind}`;
       button.setAttribute("aria-label", `Place a ${kind}`);
       button.addEventListener("click", () => {
+        if (!live) return;
         // Place at the camera center so the new optic is always visible.
-        input.place({
+        live.input.place({
           kind,
-          position: { x: game.camera.x, y: game.camera.y },
+          position: { x: live.game.camera.x, y: live.game.camera.y },
         });
-        updateStatus(input, game);
       });
       toolbar.appendChild(button);
     }
   }
 
   // --- Touch controls: large buttons for rotate / reset / undo. ---
-  const touchBar = document.getElementById("touch-controls");
   if (touchBar) {
     const makeButton = (label: string, aria: string, action: () => void): void => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
       button.setAttribute("aria-label", aria);
-      button.addEventListener("click", action);
+      button.addEventListener("click", () => {
+        if (live) action();
+      });
       touchBar.appendChild(button);
     };
-    makeButton("⟲", "Rotate selected counter-clockwise", () => {
-      input.keyDown("q", {});
-      updateStatus(input, game);
-    });
-    makeButton("⟳", "Rotate selected clockwise", () => {
-      input.keyDown("e", {});
-      updateStatus(input, game);
-    });
-    makeButton("↺", "Undo", () => {
-      input.undo();
-      updateStatus(input, game);
-    });
-    makeButton("↻", "Redo", () => {
-      input.redo();
-      updateStatus(input, game);
-    });
-    makeButton("⏎", "Reset run", () => {
-      input.resetRun();
-      updateStatus(input, game);
-    });
-    makeButton("⌂", "Restore level", () => {
-      input.resetLevel();
-      updateStatus(input, game);
-    });
+    makeButton("⟲", "Rotate selected counter-clockwise", () => live!.input.keyDown("q", {}));
+    makeButton("⟳", "Rotate selected clockwise", () => live!.input.keyDown("e", {}));
+    makeButton("↺", "Undo", () => live!.input.undo());
+    makeButton("↻", "Redo", () => live!.input.redo());
+    makeButton("⏎", "Reset run", () => live!.input.resetRun());
+    makeButton("⌂", "Restore level", () => live!.input.resetLevel());
   }
 
-  startLoop(game);
+  // --- Pause keys: Escape / P toggle pause while a run is live. ---
+  window.addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+    if (key !== "escape" && key !== "p") return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (machine.state.screen === "running") {
+      machine.pause();
+      overlay.refresh();
+    } else if (machine.state.screen === "paused") {
+      machine.resume();
+      overlay.refresh();
+    }
+  });
 
-  const status = document.getElementById("status");
+  // --- Frame loop: only simulates while the machine is in "running". ---
+  let last = performance.now();
+  const tick = (now: number): void => {
+    const dt = (now - last) / 1000;
+    last = now;
+    if (live && machine.state.screen === "running") {
+      live.game.frame(dt);
+      live.monitor.poll();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
   if (status) {
-    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo.`;
+    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause.`;
   }
-}
 
-function updateStatus(input: InputController, game: ReturnType<typeof createGame>): void {
-  const status = document.getElementById("status");
-  if (!status) return;
-  const selected = input.selectedId;
-  const undo = game.history.canUndo ? "undo ✓" : "undo —";
-  const redo = game.history.canRedo ? "redo ✓" : "redo —";
-  status.textContent = selected
-    ? `selected: ${selected}   ${undo}   ${redo}`
-    : `drag an optic to select it   ${undo}   ${redo}`;
+  overlay.refresh();
 }
 
 boot();

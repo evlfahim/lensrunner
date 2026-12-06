@@ -78,7 +78,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 function sanitizeRecord(raw: unknown): LevelRecord | null {
   if (!isRecord(raw)) return null;
   const stars = typeof raw.stars === "number" ? Math.max(0, Math.min(3, raw.stars)) : 0;
-  const bestScore = typeof raw.bestScore === "number" && Number.isFinite(raw.bestScore) ? raw.bestScore : 0;
+  const bestScore =
+    typeof raw.bestScore === "number" && Number.isFinite(raw.bestScore) ? raw.bestScore : 0;
   const bestTime =
     typeof raw.bestTime === "number" && Number.isFinite(raw.bestTime) ? raw.bestTime : null;
   const wins = typeof raw.wins === "number" && Number.isFinite(raw.wins) ? raw.wins : 0;

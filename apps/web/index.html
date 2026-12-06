@@ -67,11 +67,87 @@
         min-height: 44px;
         font-size: 1.2rem;
       }
+      /* Overlay screens (title, level select, pause, results, finale). */
+      .overlay-panel {
+        max-width: 560px;
+        width: 100%;
+        background: #10142a;
+        border: 1px solid #2a3050;
+        border-radius: 10px;
+        padding: 1.2rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.7rem;
+        align-items: stretch;
+      }
+      .overlay-panel h2 {
+        margin: 0;
+        letter-spacing: 0.08em;
+      }
+      .overlay-panel p,
+      .overlay-panel ul {
+        margin: 0;
+        opacity: 0.85;
+      }
+      .overlay-panel ul {
+        list-style: none;
+        padding: 0;
+      }
+      .overlay-btn {
+        background: #1a2140;
+        color: #e8ecf8;
+        border: 1px solid #2a3050;
+        border-radius: 6px;
+        padding: 0.5rem 0.9rem;
+        font-size: 0.95rem;
+        cursor: pointer;
+        text-align: left;
+      }
+      .overlay-btn:hover:not(:disabled),
+      .overlay-btn:focus-visible {
+        background: #26305a;
+        outline: 2px solid #9fd0ff;
+        outline-offset: 1px;
+      }
+      .overlay-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .level-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+      }
+      .level-row {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+      .level-row .overlay-btn {
+        flex: 1;
+      }
+      .level-meta {
+        font-size: 0.8rem;
+        opacity: 0.7;
+        white-space: nowrap;
+      }
+      .unlock-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+      .results-stars {
+        font-size: 1.4rem;
+        letter-spacing: 0.2em;
+      }
     </style>
   </head>
   <body>
     <div id="app">
       <h1>LENSRUNNER</h1>
+      <section id="overlay" aria-label="Game menus"></section>
       <canvas id="bench" width="960" height="540" aria-label="LensRunner optical bench"></canvas>
       <div id="inventory" class="toolbar" aria-label="Optics inventory"></div>
       <div id="touch-controls" class="toolbar" aria-label="Touch controls"></div>

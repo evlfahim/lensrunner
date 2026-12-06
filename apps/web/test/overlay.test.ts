@@ -22,7 +22,14 @@ function makeElement(tag = "div"): HTMLElement {
     type: "",
     className: "",
     textContent: "",
-    innerHTML: "",
+    _innerHTML: "",
+    get innerHTML() {
+      return el._innerHTML;
+    },
+    set innerHTML(value: string) {
+      el._innerHTML = value;
+      if (value === "") el.children.length = 0;
+    },
     appendChild(child: HTMLElement) {
       el.children.push(child);
       return child;
@@ -119,7 +126,7 @@ describe("overlay screens", () => {
   });
 
   it("Start → level select with locked levels disabled", () => {
-    const { nodes, machine, overlay } = boot();
+    const { nodes, machine } = boot();
     findButton(nodes.root, "Start")!.click();
     expect(machine.state.screen).toBe("levelSelect");
     const playFirst = findButton(nodes.root, levels[0].name);
@@ -130,7 +137,7 @@ describe("overlay screens", () => {
   });
 
   it("playing a level hides the overlay and shows the game UI", () => {
-    const { nodes, machine, overlay, entered } = boot();
+    const { nodes, machine, entered } = boot();
     findButton(nodes.root, "Start")!.click();
     findButton(nodes.root, levels[0].name)!.click();
     expect(machine.state.screen).toBe("running");

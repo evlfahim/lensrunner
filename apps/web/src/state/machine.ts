@@ -81,12 +81,7 @@ export interface GameMachine {
   /** Paused → level select (abandon the run). */
   quit(): void;
   /** Running → results with a scored run. */
-  finishRun(result: {
-    won: boolean;
-    score: ScoreResult;
-    time: number;
-    levelId: string;
-  }): void;
+  finishRun(result: { won: boolean; score: ScoreResult; time: number; levelId: string }): void;
   /** Results → running for the next level (or the finale when done). */
   next(): void;
   /** Results → running for the same level. */

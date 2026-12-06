@@ -19,7 +19,10 @@ const { createCanvas } = require("canvas") as {
 
 const levels: LevelFile[] = LEVEL_FILES.map((doc) => parseLevelFile(doc));
 
-function makePersistence(): { persistence: Persistence; storage: ReturnType<typeof createMemoryStorage> } {
+function makePersistence(): {
+  persistence: Persistence;
+  storage: ReturnType<typeof createMemoryStorage>;
+} {
   const storage = createMemoryStorage();
   return { persistence: createPersistence(storage), storage };
 }

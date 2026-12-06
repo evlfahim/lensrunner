@@ -63,6 +63,7 @@ function starString(stars: number): string {
 export function createOverlay(opts: OverlayOptions): Overlay {
   const { nodes, machine, levels } = opts;
   let lastScreen: string | null = null;
+  let lastUnlockAll: boolean | null = null;
 
   function hideGameUi(): void {
     nodes.canvas.style.display = "none";
@@ -277,9 +278,12 @@ export function createOverlay(opts: OverlayOptions): Overlay {
 
   function refresh(): void {
     const { screen } = machine.state;
-    // Only rebuild when the screen changed (cheap no-op refreshes otherwise).
-    if (screen === lastScreen) return;
+    const unlockAll = machine.state.settings.unlockAll;
+    // Only rebuild when the screen or the unlock-all setting changed
+    // (cheap no-op refreshes otherwise).
+    if (screen === lastScreen && unlockAll === lastUnlockAll) return;
     lastScreen = screen;
+    lastUnlockAll = unlockAll;
 
     nodes.root.innerHTML = "";
     nodes.root.hidden = false;

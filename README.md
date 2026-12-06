@@ -75,6 +75,23 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
   deselect, inventory placement, and a large grab radius (1.2 vs 0.6 world
   units) for touch. `attachDom` wires real DOM events; `domInputTarget`
   converts client coordinates to world space via the camera.
+- `state/persistence.ts` — localStorage-backed progress, per-level records
+  (stars/best score/best time/wins) and settings, with defensive reads and a
+  `StorageLike` abstraction (in-memory fake for tests).
+- `state/scoring.ts` — pure star scoring from time, added optics and beam
+  energy (won / under-par / clean-beam criteria).
+- `state/machine.ts` — the game-state machine: title → level select → running
+  ⇄ paused → results → campaign finale, with sequential unlocking, an
+  unlock-all setting and campaign-complete detection.
+- `state/overlay.ts` — DOM overlay screens for every machine state (title,
+  level select with lock icons + unlock-all toggle, pause, results with stars
+  and criteria, finale with the star tally), announced via the ARIA live
+  status line.
+- `state/runMonitor.ts` — watches a run, tracks min beam intensity and added
+  optics, and hands one scored result to the machine per run.
+- `main.ts` wires it all together: the frame loop only simulates while the
+  machine is in "running", Escape/P toggles pause, and finished runs are
+  scored, persisted and shown on the results screen.
 
 `npm run bench:render` runs 600 measured frames (after 120 warmup) against a
 node-canvas context while wiggling a mirror every frame (continuous re-trace
@@ -83,7 +100,7 @@ worst case) and fails if the p95 or mean frame time exceeds the 16.67 ms
 
 ## Status
 
-Steps 1–12 of the plan are complete:
+Steps 1–13 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -101,4 +118,8 @@ Steps 1–12 of the plan are complete:
   nudging, inventory placement, reset, undo/redo, and touch controls with
   large hit targets (on-screen rotate/undo/redo/reset buttons plus a widened
   touch grab radius).
-- Game states, audio and author mode land in later steps.
+- The game-state machine is wired into the app: title, level select (with
+  sequential unlocks and an unlock-all toggle), in-run pause (Escape/P),
+  results with stars and criteria, and the campaign finale — with
+  localStorage persistence of progress, records and settings.
+- Audio, author mode and the remaining hardening land in later steps.
