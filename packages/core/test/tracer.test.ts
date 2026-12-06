@@ -8,7 +8,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { buildScene, trace, type Beam, type LevelDocument, type Vec2 } from "@lensrunner/core";
+import {
+  buildScene,
+  channelIndexOf,
+  trace,
+  type Beam,
+  type LevelDocument,
+  type Vec2,
+} from "@lensrunner/core";
 
 /** Round a beam into a JSON-safe, readable golden form. */
 function golden(beams: Beam[]): unknown {
@@ -139,6 +146,12 @@ describe("golden trace: lens", () => {
     const t = ((2 - a.x) * dx + (0 - a.y) * dy) / (len * len);
     const closest = { x: a.x + dx * t, y: a.y + dy * t };
     expect(Math.hypot(closest.x - 2, closest.y - 0)).toBeLessThan(0.01);
+    // The per-channel focal length must match the lensmaker relation
+    // f_ch = f * (n_base - 1) / (n_ch - 1) exactly: nR ≈ 1.49721 gives
+    // fR ≈ 2.0112, so the outgoing slope is -0.5/fR ≈ -0.248605.
+    const fR = (2 * (1.5 - 1)) / (channelIndexOf(1.5, "R") - 1);
+    const slope = (b.points[2].y - b.points[1].y) / (b.points[2].x - b.points[1].x);
+    expect(slope).toBeCloseTo(-0.5 / fR, 6);
     expect(golden(beams)).toMatchInlineSnapshot(`
       [
         {
@@ -243,6 +256,18 @@ describe("golden trace: prism", () => {
     expect(g).toBeLessThan(r);
     // The separation must be visible, not just floating-point noise.
     expect(r - bCh).toBeGreaterThan(1e-3);
+    // Intensity attenuation must be reasonable: two Fresnel transmission
+    // losses (entering + exiting), each a few percent. The higher the index,
+    // the larger the Fresnel loss, so B ends up dimmest and R brightest.
+    for (const beam of beams) {
+      expect(beam.intensity).toBeGreaterThan(0.9);
+      expect(beam.intensity).toBeLessThan(1);
+    }
+    const iR = beams.find((x) => x.channel === "R")!.intensity;
+    const iG = beams.find((x) => x.channel === "G")!.intensity;
+    const iB = beams.find((x) => x.channel === "B")!.intensity;
+    expect(iB).toBeLessThan(iG);
+    expect(iG).toBeLessThan(iR);
     // Golden snapshot of the R ray geometry.
     const rBeam = beams.find((x) => x.channel === "R")!;
     expect(golden([rBeam])).toMatchInlineSnapshot(`
@@ -327,7 +352,12 @@ describe("golden trace: prism", () => {
       ]
     `);
     // TIR preserves intensity: only the two Fresnel transmission losses
-    // (entering + exiting) apply; the reflection itself is lossless.
+    // (entering + exiting) apply; the reflection itself is lossless. Both
+    // crossings are at normal incidence (cosI = 1), so the expected intensity
+    // is exactly (1 - r0)² with r0 = ((1 - nR)/(1 + nR))².
+    const nR = channelIndexOf(1.5, "R");
+    const r0 = ((1 - nR) / (1 + nR)) ** 2;
+    expect(b.intensity).toBeCloseTo((1 - r0) ** 2, 6);
     expect(b.intensity).toBeGreaterThan(0.9);
   });
 });
