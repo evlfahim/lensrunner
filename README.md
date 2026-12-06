@@ -66,6 +66,15 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
   benchmark drives the exact browser code path.
 - `palette.ts` — channel/glyph/HUD colors, isolated for a future colorblind
   palette swap.
+- `input/history.ts` — undo/redo history controller: `begin/commit/cancel`
+  edit handles, deep-copied before/after snapshots, stack limit.
+- `input/input.ts` — DOM-agnostic input controller: drag to move (pointer
+  events, whole drag = one undoable edit), wheel/Q/E to rotate by 5°, arrow
+  keys to nudge, Delete to remove, Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y)
+  for undo/redo, R to reset the run, Shift+R to restore the level, Escape to
+  deselect, inventory placement, and a large grab radius (1.2 vs 0.6 world
+  units) for touch. `attachDom` wires real DOM events; `domInputTarget`
+  converts client coordinates to world space via the camera.
 
 `npm run bench:render` runs 600 measured frames (after 120 warmup) against a
 node-canvas context while wiggling a mirror every frame (continuous re-trace
@@ -74,7 +83,7 @@ worst case) and fails if the p95 or mean frame time exceeds the 16.67 ms
 
 ## Status
 
-Steps 1–11 of the plan are complete:
+Steps 1–12 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -88,4 +97,8 @@ Steps 1–11 of the plan are complete:
 - The Canvas 2D renderer (additive-glow beams, element glyphs, receivers, HUD,
   camera follow, continuous re-trace while dragging) is implemented and
   benchmarked at 60fps (`npm run bench:render`).
-- Full input handling, game states, audio and author mode land in later steps.
+- Full input handling is implemented: drag to move, wheel/Q/E rotate, keyboard
+  nudging, inventory placement, reset, undo/redo, and touch controls with
+  large hit targets (on-screen rotate/undo/redo/reset buttons plus a widened
+  touch grab radius).
+- Game states, audio and author mode land in later steps.
