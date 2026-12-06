@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LensRunner</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #06070c;
+        color: #e8ecf8;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      #app {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        gap: 0.75rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+        letter-spacing: 0.08em;
+        margin: 0;
+      }
+      p {
+        margin: 0;
+        opacity: 0.7;
+      }
+      canvas {
+        border: 1px solid #2a3050;
+        border-radius: 8px;
+        background: #0a0d18;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <h1>LENSRUNNER</h1>
+      <canvas id="bench" width="800" height="450"></canvas>
+      <p>Step 8 wires the full optical-bench renderer. Engine core is live.</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
