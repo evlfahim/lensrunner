@@ -277,9 +277,7 @@ export function createRun(
     const photon =
       status === "running" && path.length > 0 ? pointAtDistance(path, cum, traveled) : null;
     const beamIntensity =
-      status === "running" && path.length > 0
-        ? intensityAtDistance(intensities, cum, traveled)
-        : 0;
+      status === "running" && path.length > 0 ? intensityAtDistance(intensities, cum, traveled) : 0;
     let lockedCount = 0;
     for (const id of Object.keys(receiverStates)) {
       if (receiverStates[id].locked) lockedCount++;
@@ -319,6 +317,8 @@ export function createRun(
   }
 
   function allLocked(): boolean {
+    // A run with no receivers can never be won: there is nothing to lock.
+    if (Object.keys(receiverStates).length === 0) return false;
     for (const id of Object.keys(receiverStates)) {
       if (!receiverStates[id].locked) return false;
     }

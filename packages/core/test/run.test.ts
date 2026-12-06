@@ -98,7 +98,8 @@ describe("run simulation: death", () => {
     };
     const run = createRun(buildScene(doc), { photonSpeed: 4, trace: { maxRange: 20 } });
     const events = recordEvents(run);
-    const state = run.advance(120);
+    // Path length 20 at speed 4 => 5 s => 300 fixed steps at 1/60.
+    const state = run.advance(300);
     expect(state.status).toBe("died");
     expect(state.deathReason).toBe("beam-break");
     expect(events).toContainEqual({ type: "photonDied", reason: "beam-break" });
@@ -165,7 +166,8 @@ describe("run simulation: receiver keys", () => {
       receivers: [receiver("r1", { x: 6, y: 0 }, { channels: "B" })],
     };
     const run = createRun(buildScene(doc), { photonSpeed: 4, trace: { maxRange: 20 } });
-    const state = run.advance(120);
+    // Path length 20 at speed 4 => 300 fixed steps.
+    const state = run.advance(300);
     expect(state.status).toBe("died");
     expect(state.receivers["r1"].locked).toBe(false);
   });
@@ -218,13 +220,31 @@ describe("run simulation: focus charge", () => {
       trace: { maxRange: 20 },
     });
     const events = recordEvents(run);
-    // The path ends at maxRange 20 (~22 units of travel, ~5.5 s): step 400.
-    const state = run.advance(400);
-    expect(state.charge).toBe(1);
+    // The path ends at maxRange 20 (~22 units of travel): 22/4 = 5.5 s => 330
+    // fixed steps at 1/60; step a few extra to be safe.
+    const state = run.advance(340);
+    // The photon passes the focal point around t=1 s and charge fills at
+    // chargeRate 100/s; it then decays away from the focus, so assert the
+    // event fired rather than the final charge value.
     expect(events).toContainEqual({ type: "focusCharged" });
     // No receivers in the level: the run still ends in beam-break.
     expect(state.status).toBe("died");
     expect(state.deathReason).toBe("beam-break");
+  });
+
+  it("charge peaks while near the focal point and decays afterwards", () => {
+    const run = createRun(buildScene(focusDoc), {
+      photonSpeed: 4,
+      chargeRadius: 0.3,
+      chargeRate: 100,
+      trace: { maxRange: 20 },
+    });
+    // The focal point (2, 0) is reached at ~1 s => ~60 fixed steps.
+    const atFocus = run.advance(60);
+    expect(atFocus.charge).toBe(1);
+    // Well past the focus the charge has decayed back toward 0.
+    const later = run.advance(240);
+    expect(later.charge).toBeLessThan(1);
   });
 
   it("charge decays when the photon is away from any focal point", () => {
