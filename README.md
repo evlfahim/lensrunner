@@ -148,7 +148,7 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
 
 ## Plugin embedding
 
-All game logic lives in `@lensrunner/core` (`packages/core`), which never touches the DOM. `apps/web` is only a thin Canvas 2D adapter that consumes the tracer output and forwards pointer/keyboard events. That split is the plugin story: the core API below exists and is tested today; the manifest, custom element and iframe bridge are the documented packaging contract for wrapping LensRunner into other apps (LMS, docs sites, note plugins, game hubs) — the engine stays authoritative and testable either way, and hosts may even skip the built-in renderer by subscribing to `trace()` beams directly.
+All game logic lives in `@lensrunner/core` (`packages/core`), which never touches the DOM. `apps/web` is only a thin Canvas 2D adapter that consumes the tracer output and forwards pointer/keyboard events. That split is the plugin story: the core API, the `lensrunner.plugin.json` manifest, the `<lens-runner>` custom element and the iframe/postMessage bridge are all implemented in-repo (`apps/web/src/plugin`, `apps/web/public/lensrunner.plugin.json`, `apps/web/test/plugin.test.ts`) — the engine stays authoritative and testable either way, and hosts may even skip the built-in renderer by subscribing to `trace()` beams directly.
 
 ### `@lensrunner/core` (implemented)
 
@@ -174,54 +174,79 @@ run.on("receiverLocked", (e) => console.log("locked", e));
 
 ### `lensrunner.plugin.json` manifest
 
-A host embeds a level by declaring a manifest:
+The shipped manifest lives at `apps/web/public/lensrunner.plugin.json` (Vite copies it verbatim into the build output, so hosts can fetch it from the deployed site). Its shape is validated by `validateManifest` in `apps/web/src/plugin/manifest.ts`, which returns issues instead of throwing:
 
 ```json
 {
   "name": "lensrunner",
   "version": "0.1.0",
-  "mount": "mount(container, { level, onEvent, theme })",
+  "core": "@lensrunner/core",
+  "element": "lens-runner",
+  "mount": "mount(container, { level, onEvent, theme, overlay })",
   "unmount": "unmount()",
-  "levels": ["tutorial/reflection", "tutorial/refraction", "..."],
-  "core": "@lensrunner/core"
+  "bridge": {
+    "entry": "index.html#bridge",
+    "inbound": "lensrunner:load",
+    "inboundUnmount": "lensrunner:unmount",
+    "outbound": "lensrunner:event"
+  },
+  "levels": [
+    "tutorial/reflection",
+    "tutorial/refraction",
+    "tutorial/focus",
+    "tutorial/dispersion",
+    "tutorial/tir",
+    "tutorial/mixed"
+  ]
 }
 ```
 
-`mount` instantiates the game inside the host's container element, `unmount` tears it down (frame loop, listeners, audio), `levels` lists the embeddable level ids, and `theme` lets the host pass a palette (including the colorblind `PaletteSet`).
+`mount` instantiates the game inside the host's container element, `unmount` tears it down (frame loop, listeners, canvas), `levels` lists the embeddable level ids, and `theme` lets the host pass a palette (including the colorblind `PaletteSet`).
 
 ### `<lens-runner>` custom element
 
-The web app ships a `<lens-runner>` custom element wrapping the Canvas adapter:
+`apps/web/src/plugin/element.ts` ships a `<lens-runner>` custom element wrapping the Canvas adapter, plus a programmatic `mountLensRunner(container, options)` API:
 
 ```html
-<lens-runner level='{"version":1,"id":"tutorial/reflection", ...}' theme="dark"></lens-runner>
+<lens-runner
+  level='{"version":1,"id":"tutorial/reflection", ...}'
+  theme="colorblind"
+  overlay="on"
+></lens-runner>
+<!-- or by shipped level id: -->
+<lens-runner level="tutorial/reflection"></lens-runner>
 ```
 
-Attributes: `level` (inline level JSON), `theme` (`default` | `colorblind`), `overlay` (`on` | `off` for the physics overlay). The element registers itself with `customElements.define("lens-runner", LensRunnerElement)` and cleans up on `disconnectedCallback`.
+Attributes: `level` (inline level JSON, a JSON string, or a shipped level id), `theme` (`default` | `colorblind`) and `overlay` (`on` | `off` for the physics overlay). The element registers itself with `customElements.define("lens-runner", LensRunnerElement)` (guarded so importing the module in node never touches the DOM), re-mounts on attribute changes and cleans up in `disconnectedCallback`. `mountLensRunner` returns `{ game, input, unmount() }` for hosts that want deeper control.
 
 ### iframe / postMessage bridge
 
-For hosts that prefer isolation (LMS pages, docs sites, note plugins), the built-in bridge hosts the game in an iframe and speaks a tiny protocol:
+For hosts that prefer isolation (LMS pages, docs sites, note plugins), the built app doubles as the bridge guest: opened with `#bridge` in the URL hash, `apps/web/src/plugin/bridgeHost.ts` skips the full game UI, announces readiness and speaks a tiny protocol (`apps/web/src/plugin/bridge.ts`):
 
 ```ts
 // Host side
 const frame = document.createElement("iframe");
 frame.src = "lensrunner/index.html#bridge";
-iframe.postMessage({ type: "lensrunner:load", level: levelJson }, origin);
+document.body.appendChild(frame);
+frame.contentWindow.postMessage(
+  { type: "lensrunner:load", level: "tutorial/reflection" }, // id, JSON string or document
+  "*",
+);
 window.addEventListener("message", (e) => {
+  if (e.data?.type === "lensrunner:ready") console.log("embeddable levels:", e.data.levels);
   if (e.data?.type === "lensrunner:event") handle(e.data.event); // photonDied, receiverLocked, runEnd, ...
+  if (e.data?.type === "lensrunner:error") console.warn(e.data.message);
 });
-
-// Guest side (index.html#bridge)
-// Parses the level, mounts the game, and forwards run events back via
-// parent.postMessage({ type: "lensrunner:event", event }, "*").
+// ...later: frame.contentWindow.postMessage({ type: "lensrunner:unmount" }, "*");
 ```
+
+The guest parses the level, mounts the game via `mountLensRunner`, and forwards every run event back with `parent.postMessage({ type: "lensrunner:event", event }, "*")`. Bad levels produce a `lensrunner:error` message instead of crashing the guest. The whole protocol is unit-tested in node (`apps/web/test/plugin.test.ts`) with faked DOM globals.
 
 Because the engine is authoritative and UI-independent, hosts may also skip the built-in renderer entirely: subscribe to `trace()` beams and draw them with your own renderer — the physics stays identical and testable either way.
 
 ## Status
 
-Steps 1–19 of the plan are complete:
+Steps 1–20 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the deterministic per-channel ray tracer (`src/tracer`), and the run simulation (`src/run/simulate.ts` — photon advancing along the traced polyline, dying on beam-break/sub-threshold energy, charging at focal points, locking color-keyed receivers from any captured beam) are all implemented and tested.
 - The level schema, six tutorial levels (Reflection, Refraction, Focus, Dispersion, TIR, Mixed) and the solvability harness are in place; every shipped level is proven solvable by its authored solution and proven not to complete untouched.
@@ -232,4 +257,5 @@ Steps 1–19 of the plan are complete:
 - Procedural WebAudio is implemented: ambience drone plus focus-lock, TIR ping, receiver-charge, photon-death and run-won cues, with independent master/ambience/effects volumes and a mute setting (M key or the level-select panel), all persisted.
 - Author mode is implemented: in-browser level editor with element rows, placement form, apply-authored-solution, JSON export/import, and accidental-completion warnings surfaced inline; campaign levels are never mutated by authoring.
 - Accessibility and performance hardening is implemented: reduced-motion setting (R key, persisted, freezes pulse effects and honors `prefers-reduced-motion`), colorblind-safe palette with shape markers (C key, persisted), visible focus rings, an ARIA live run-status announcer (throttled, no spam), a ray-budget cap on rendered beams (`maxRenderBeams`, default 256), and a headless full-campaign test (`apps/web/test/campaign.test.ts`) asserting no crashes across every level.
-- This README documents the optics-as-runner-mechanic design, dev/build/test workflow, the level JSON format, GitHub Pages deployment, and the plugin story (`@lensrunner/core`, the manifest, the `<lens-runner>` element and the iframe bridge).
+- This README documents the optics-as-runner-mechanic design, dev/build/test workflow, the level JSON format, GitHub Pages deployment, and the plugin story.
+- The plugin packaging layer is implemented: the `lensrunner.plugin.json` manifest (shipped in the build output and validated by `validateManifest`), the `<lens-runner>` custom element plus `mountLensRunner(container, options)` programmatic API, and the iframe/postMessage bridge guest (`#bridge` hash) — all covered by `apps/web/test/plugin.test.ts`.

@@ -5,6 +5,7 @@ import {
   type ElementKind,
   type LevelFile,
 } from "@lensrunner/core";
+import { startBridgeHostBridge } from "./plugin/bridgeHost.js";
 import { createGame, type Game, type GameRunEvent } from "./render/game.js";
 import {
   createAudioEngine,
@@ -123,6 +124,12 @@ function createAudioFacade(engine: AudioEngine | null): AudioFacade {
 }
 
 function boot(): void {
+  // --- iframe/postMessage host bridge: `#bridge` hash boots the guest side. ---
+  if (window.location.hash === "#bridge") {
+    startBridgeHostBridge({ container: document.body });
+    return;
+  }
+
   const canvasEl = requireElement("bench", "bench");
   if (!(canvasEl instanceof HTMLCanvasElement)) {
     throw new Error("LensRunner: #bench is not a canvas");

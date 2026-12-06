@@ -1,0 +1,23 @@
+{
+  "name": "lensrunner",
+  "version": "0.1.0",
+  "description": "LensRunner: a browser runner where you are a live photon bending your own beam through lenses, mirrors and prisms.",
+  "core": "@lensrunner/core",
+  "element": "lens-runner",
+  "mount": "mount(container, { level, onEvent, theme, overlay })",
+  "unmount": "unmount()",
+  "bridge": {
+    "entry": "index.html#bridge",
+    "inbound": "lensrunner:load",
+    "inboundUnmount": "lensrunner:unmount",
+    "outbound": "lensrunner:event"
+  },
+  "levels": [
+    "tutorial/reflection",
+    "tutorial/refraction",
+    "tutorial/focus",
+    "tutorial/dispersion",
+    "tutorial/tir",
+    "tutorial/mixed"
+  ]
+}
