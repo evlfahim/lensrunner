@@ -215,7 +215,7 @@ export function createGame(
     ...(level.run?.photonSpeed !== undefined ? { photonSpeed: level.run.photonSpeed } : {}),
     ...(level.run?.maxSteps !== undefined ? { maxSteps: level.run.maxSteps } : {}),
   };
-  let run = createRun(scene, runOpts);
+  const run = createRun(scene, runOpts);
 
   const bounds = level.bounds ?? { width: 12, height: 8 };
   const camera = new Camera({
@@ -271,15 +271,14 @@ export function createGame(
   }
 
   /** Subscribe the host callback to the run controller's events. */
-  function bindRunEvents(): () => void {
-    if (!onRunEvent) return () => {};
+  function bindRunEvents(): void {
+    if (!onRunEvent) return;
     const kinds: RunEvent["type"][] = ["focusCharged", "receiverLocked", "photonDied", "runEnd"];
-    const unsubs = kinds.map((kind) => run.on(kind, (event) => onRunEvent(event)));
-    return () => {
-      for (const unsub of unsubs) unsub();
-    };
+    for (const kind of kinds) run.on(kind, (event) => onRunEvent(event));
   }
-  let unbindRunEvents = bindRunEvents();
+  // The controller is never recreated (scene swaps go through setScene), so
+  // the subscription is bound once and lives for the game's lifetime.
+  bindRunEvents();
 
   // The untouched level snapshot: `resetLevel` restores elements from it.
   const pristineElements = cloneElements(level.elements);
@@ -288,11 +287,11 @@ export function createGame(
   /** Rebuild the scene from the (mutated) level document and re-trace. */
   function rebuild(): void {
     scene = buildScene(level);
-    // Rebuild the controller against the new scene. A fresh run keeps the
-    // photon on the new path from the emitter; run progress resets with it.
-    run = createRun(scene, runOpts);
-    unbindRunEvents();
-    unbindRunEvents = bindRunEvents();
+    // Swap the scene into the existing controller: the photon keeps its
+    // progress (traveled/charge) while the beam re-traces under the player's
+    // edits — the core LensRunner mechanic. Event listeners live on the
+    // controller and survive the swap.
+    run.setScene(scene);
     tirCrossings = 0;
     lastTraveled = 0;
     lastPathLength = 0;

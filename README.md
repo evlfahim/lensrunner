@@ -14,6 +14,19 @@ Most runner games give you jump and slide; LensRunner gives you **Snell's law**.
 
 The engine is headless and deterministic: same scene + same options + same step sequence ⇒ byte-identical run states, which is what makes authored solutions verifiable and replays hashable.
 
+The differentiator itself is proven in-repo by `packages/core/test/midrun.test.ts`: it re-traces mid-run while an optic is dragged/rotated (the game's exact loop — mutate the level, `run.setScene(buildScene(doc))`, keep stepping) and asserts the photon path changes at the same elapsed time, and that replaying the identical drag/rotate script twice produces byte-identical state snapshots and event streams.
+
+### Frame-time benchmark (committed result)
+
+`npm run bench:render` drives the exact browser game loop (`createGame` + `frame`) against a node-canvas context for 600 measured frames (after 120 warmup) while wiggling a mirror every frame — the continuous re-trace worst case. Result on the reference machine (node-canvas, 960×540):
+
+| Pass                        | Mean              | p50     | p95     | p99     | Max     |
+| --------------------------- | ----------------- | ------- | ------- | ------- | ------- |
+| Plain renderer              | 1.19 ms (844 fps) | 1.09 ms | 1.77 ms | 2.33 ms | 3.87 ms |
+| Physics overlay, large text | 1.87 ms           | —       | 3.04 ms | 3.63 ms | —       |
+
+Both passes are far inside the 16.67 ms (60fps) budget, and the script fails (exit 1) if p95 or mean exceeds it — so the 60fps claim is enforced, not just asserted.
+
 ## Workspace layout
 
 ```
@@ -130,7 +143,7 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
 
 - `renderer.ts` — pure frame drawing: additive-glow beams (wide dim pass + bright core pass with `globalCompositeOperation = "lighter"` so overlapping channels add toward white), element glyphs (mirrors, lenses, prisms, slits, splitters, absorbers, gates), color-keyed receivers with lock glow, the photon with a radial glow, and a screen-space HUD (time, score, beam intensity, charge, receiver tally).
 - `camera.ts` — world↔pixel mapping (y-up world, y-down canvas), exponential smoothing follow of the photon, clamped to level bounds.
-- `game.ts` — the frame loop: fixed-timestep run simulation, continuous re-trace every frame (including while dragging), camera follow, render. `createGame(ctx, levelDoc, opts)` takes any 2D context, so the headless benchmark drives the exact browser code path.
+- `game.ts` — the frame loop: fixed-timestep run simulation, continuous re-trace every frame (including while dragging — element edits swap the scene into the live run controller via `setScene`, so the photon keeps its progress while the beam changes under the player), camera follow, render. `createGame(ctx, levelDoc, opts)` takes any 2D context, so the headless benchmark drives the exact browser code path.
 - `palette.ts` — channel/glyph/HUD colors plus the colorblind-safe `PaletteSet` with shape markers.
 - `physicsOverlay.ts` — the physics overlay (teacher mode): ray direction vectors per beam segment, lens focal points (F/F' crosshairs + focal-length readout), per-channel index of refraction for prisms (Cauchy model), beam intensity readouts at beam ends, and a channel legend. Screen-space drawing so text is never mirrored; `largeText` mode scales fonts/markers for classroom projectors.
 - `input/history.ts` — undo/redo history controller: `begin/commit/cancel` edit handles, deep-copied before/after snapshots, stack limit.
@@ -157,7 +170,7 @@ The package is pure ESM TypeScript with zero dependencies. Its public surface (`
 - **Math** — `Vec2` ops, `Ray`, segment/ray intersection, `reflect`, Snell `refract` with TIR detection, clamp helpers.
 - **Elements** — the element model (emitter, finite double-sided mirror, thin convex/concave lens, convex-polygon prism, slit, splitter, absorber, receiver, gate) with a registry and JSON validation (`validateElementData`, `computeGeometry`).
 - **Tracer** — `buildScene(levelDoc)` turns a validated level into the flat scene; `trace(scene, opts)` returns a deterministically sorted `Beam[]` with per-channel intensity, endpoints and reflection/refraction events.
-- **Run simulation** — `createRun(scene, opts)` returns a controller: `state`, `beams`, `reset()`, `retarget()`, `step(dt)`, `advance(steps)` and `on(event, listener)` emitting `photonDied`, `receiverLocked`, `focusCharged` and `runEnd`. Fixed timestep, no wall-clock reads, no RNG — two controllers stepped in lockstep produce byte-identical snapshots.
+- **Run simulation** — `createRun(scene, opts)` returns a controller: `state`, `beams`, `reset()`, `retarget()`, `setScene(scene)`, `step(dt)`, `advance(steps)` and `on(event, listener)` emitting `photonDied`, `receiverLocked`, `focusCharged` and `runEnd`. Fixed timestep, no wall-clock reads, no RNG — two controllers stepped in lockstep produce byte-identical snapshots. `setScene` swaps the scene mid-run while keeping the photon's progress: that is the drag/rotate-while-running mechanic, and `packages/core/test/midrun.test.ts` proves the path changes deterministically under it.
 - **Levels** — `validateLevelFile` / `parseLevelFile`, `applySolution`, `checkLevelSolvability`, and the six shipped campaign levels.
 
 To consume it from any app:
@@ -246,7 +259,7 @@ Because the engine is authoritative and UI-independent, hosts may also skip the 
 
 ## Status
 
-Steps 1–20 of the plan are complete:
+Steps 1–22 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the deterministic per-channel ray tracer (`src/tracer`), and the run simulation (`src/run/simulate.ts` — photon advancing along the traced polyline, dying on beam-break/sub-threshold energy, charging at focal points, locking color-keyed receivers from any captured beam) are all implemented and tested.
 - The level schema, six tutorial levels (Reflection, Refraction, Focus, Dispersion, TIR, Mixed) and the solvability harness are in place; every shipped level is proven solvable by its authored solution and proven not to complete untouched.
@@ -259,3 +272,4 @@ Steps 1–20 of the plan are complete:
 - Accessibility and performance hardening is implemented: reduced-motion setting (R key, persisted, freezes pulse effects and honors `prefers-reduced-motion`), colorblind-safe palette with shape markers (C key, persisted), visible focus rings, an ARIA live run-status announcer (throttled, no spam), a ray-budget cap on rendered beams (`maxRenderBeams`, default 256), and a headless full-campaign test (`apps/web/test/campaign.test.ts`) asserting no crashes across every level.
 - This README documents the optics-as-runner-mechanic design, dev/build/test workflow, the level JSON format, GitHub Pages deployment, and the plugin story.
 - The plugin packaging layer is implemented: the `lensrunner.plugin.json` manifest (shipped in the build output and validated by `validateManifest`), the `<lens-runner>` custom element plus `mountLensRunner(container, options)` programmatic API, and the iframe/postMessage bridge guest (`#bridge` hash) — all covered by `apps/web/test/plugin.test.ts`.
+- The core differentiator is proven in-repo: `packages/core/test/midrun.test.ts` re-traces mid-run while an optic is dragged/rotated and asserts the photon path changes deterministically (byte-identical replays of identical edit scripts), and the frame-time benchmark result is committed above.

@@ -98,6 +98,13 @@ export interface RunController {
   reset(): void;
   /** Re-trace the scene and rebind the photon path (keeps traveled/charge). */
   retarget(): void;
+  /**
+   * Swap in a new scene (e.g. after the player dragged an optic) and re-trace
+   * mid-run, keeping the photon's progress (traveled/charge/status). This is
+   * the differentiator: the beam changes under the player while the run
+   * continues, deterministically.
+   */
+  setScene(scene: Scene): void;
   /** Advance one fixed step (dt defaults to `fixedDt`). */
   step(dt?: number): RunState;
   /** Advance exactly `steps` fixed steps. */
@@ -220,11 +227,14 @@ function intensityAtDistance(
  * same scene + same options + same step sequence => byte-identical states.
  */
 export function createRun(
-  scene: Scene,
+  initialScene: Scene,
   opts: RunOptions & { trace?: TraceOptions } = {},
 ): RunController {
   const options = { ...DEFAULTS, ...opts };
   const traceOptions = opts.trace ?? {};
+  // The scene the controller traces against. `setScene` swaps it mid-run
+  // (the player dragged an optic); everything else reads this binding.
+  let scene = initialScene;
 
   // --- Event plumbing. ---
   const listeners = new Map<RunEventKind, Set<RunListener>>();
@@ -481,6 +491,18 @@ export function createRun(
     retarget() {
       rebuildPath();
       // Keep progress but clamp to the new path; a vanished path kills the run.
+      if (path.length === 0) {
+        die("no-beam");
+        return;
+      }
+      if (traveled > pathLength) traveled = pathLength;
+    },
+    setScene(nextScene) {
+      scene = nextScene;
+      // Mid-run scene swap: re-trace against the new scene and keep the
+      // photon's progress. Receiver states persist (locks are permanent);
+      // focal points and the photon beam now come from the new scene.
+      rebuildPath();
       if (path.length === 0) {
         die("no-beam");
         return;

@@ -55,4 +55,4 @@ Core logic lives entirely in `packages/core` and never touches the DOM: it expos
 - [x] 19. Delete scratch-probe.ts/scratch-probe2.ts and run `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` end-to-end, fixing every failure so the claimed green state is real.
 - [x] 20. Finish the truncated README (GitHub Pages steps, level JSON format, plugin section) and add the promised `lensrunner.plugin.json` manifest plus a `<lens-runner>` custom element and postMessage host bridge in apps/web.
 - [x] 21. Add a GitHub Actions workflow that installs, type-checks, lints, tests and deploys apps/web to Pages so the 'CI-grade solvability' claim is enforced by CI, not just locally.
-- [ ] 22. Prove the core differentiator in-repo: a test that re-traces mid-run while an optic is dragged/rotated and asserts the photon path changes deterministically, plus a frame-time benchmark result committed to the README.
+- [x] 22. Prove the core differentiator in-repo: a test that re-traces mid-run while an optic is dragged/rotated and asserts the photon path changes deterministically, plus a frame-time benchmark result committed to the README.
