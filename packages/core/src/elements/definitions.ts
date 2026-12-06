@@ -67,6 +67,21 @@ function oneOf(allowed: readonly string[]): ParamCheck {
 
 const COLOR_CHANNELS = ["R", "G", "B"] as const;
 
+/** Validate a channel-set string: non-empty, only R/G/B characters. */
+function channelSet(): ParamCheck {
+  return (value, p) => {
+    if (typeof value !== "string" || value.length === 0) {
+      return `${p} must be a non-empty string of R, G and/or B`;
+    }
+    for (const ch of value) {
+      if (!COLOR_CHANNELS.includes(ch as (typeof COLOR_CHANNELS)[number])) {
+        return `${p} must be a non-empty string of R, G and/or B`;
+      }
+    }
+    return null;
+  };
+}
+
 /** Validate a params object against a set of checks; returns normalized params. */
 function validateParams(
   params: Record<string, unknown> | undefined,
@@ -155,9 +170,9 @@ const emitterDef: ElementDefinition = {
   kind: "emitter",
   label: "Emitter",
   paramChecks: {
-    beamWidth: positive(),
+    beamWidth: nonNegative(),
     intensity: positive(),
-    channels: oneOf(COLOR_CHANNELS),
+    channels: channelSet(),
   },
   defaultParams: { beamWidth: 1, intensity: 1, channels: "RGB" },
   geometry(_el) {
@@ -410,7 +425,7 @@ const receiverDef: ElementDefinition = {
   label: "Receiver",
   paramChecks: {
     radius: positive(),
-    channels: oneOf(COLOR_CHANNELS),
+    channels: channelSet(),
     minIntensity: nonNegative(),
   },
   defaultParams: { radius: 0.5, channels: "RGB", minIntensity: 0.1 },
