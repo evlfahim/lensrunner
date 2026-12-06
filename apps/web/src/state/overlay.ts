@@ -9,6 +9,8 @@
 
 import type { LevelFile } from "@lensrunner/core";
 import type { GameMachine } from "./machine.js";
+import { createAuthorSession } from "./author.js";
+import { createAuthorEditor } from "./authorEditor.js";
 
 /** The DOM nodes the overlay drives. */
 export interface OverlayNodes {
@@ -110,6 +112,14 @@ export function createOverlay(opts: OverlayOptions): Overlay {
         refresh();
       }),
     );
+    const firstLevel = levels[0];
+    if (firstLevel) {
+      section.appendChild(
+        makeButton("✎ Author mode", "Open the level editor", () => {
+          if (machine.enterAuthor(firstLevel.id)) refresh();
+        }),
+      );
+    }
     root.appendChild(section);
     announce("Title screen. Press Start to begin.");
   }
@@ -167,6 +177,11 @@ export function createOverlay(opts: OverlayOptions): Overlay {
       );
       button.disabled = !unlocked;
       row.appendChild(button);
+      const editButton = makeButton("✎", `Edit ${level.name} in author mode`, () => {
+        if (machine.enterAuthor(level.id)) refresh();
+      });
+      editButton.className = "overlay-btn author-edit-btn";
+      row.appendChild(editButton);
       if (rec && rec.bestTime !== null) {
         const meta = document.createElement("span");
         meta.className = "level-meta";
@@ -357,6 +372,37 @@ export function createOverlay(opts: OverlayOptions): Overlay {
     announce(`Campaign complete. Total stars: ${totalStars}.`);
   }
 
+  function renderAuthor(root: HTMLElement): void {
+    const level = currentLevel();
+    if (!level) {
+      // No level selected: fall back to level select.
+      machine.exitAuthor();
+      refresh();
+      return;
+    }
+    const section = panel("Author mode");
+    const editorHost = document.createElement("div");
+    editorHost.className = "author-editor";
+    section.appendChild(editorHost);
+    section.appendChild(
+      makeButton("☰ Back to level select", "Leave author mode", () => {
+        machine.exitAuthor();
+        refresh();
+      }),
+    );
+    root.appendChild(section);
+
+    // The editor works on a private session copy so authoring never mutates
+    // the campaign level documents.
+    const session = createAuthorSession(level);
+    const editor = createAuthorEditor({
+      container: editorHost,
+      session,
+      announce,
+    });
+    editor.refresh();
+  }
+
   function refresh(): void {
     const { screen } = machine.state;
     const { unlockAll, physicsOverlay, largeText, muted } = machine.state.settings;
@@ -404,6 +450,9 @@ export function createOverlay(opts: OverlayOptions): Overlay {
         break;
       case "finale":
         renderFinale(nodes.root);
+        break;
+      case "author":
+        renderAuthor(nodes.root);
         break;
     }
   }

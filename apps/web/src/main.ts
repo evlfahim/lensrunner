@@ -283,6 +283,10 @@ function boot(): void {
     makeButton("⌂", "Restore level", () => live!.input.resetLevel());
   }
 
+  // --- Author mode: in-browser level editor (title + level select entry). ---
+  // The editor works on a session copy; exports can be copied into level JSON
+  // files. Accidental-completion warnings surface inside the editor panel.
+
   // --- Pause keys: Escape / P toggle pause while a run is live. ---
   window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();

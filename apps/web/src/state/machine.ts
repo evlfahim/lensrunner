@@ -28,7 +28,14 @@ import type { ScoreResult } from "./scoring.js";
 import type { Persistence, ProgressMap, Settings } from "./persistence.js";
 
 /** The screens of the machine. */
-export type GameStateName = "title" | "levelSelect" | "running" | "paused" | "results" | "finale";
+export type GameStateName =
+  | "title"
+  | "levelSelect"
+  | "running"
+  | "paused"
+  | "results"
+  | "finale"
+  | "author";
 
 /** What the results screen shows. */
 export interface ResultsData {
@@ -90,6 +97,10 @@ export interface GameMachine {
   toLevelSelect(): void;
   /** Finale → title. */
   toTitle(): void;
+  /** Any menu screen → author mode for a level. Returns false when unknown. */
+  enterAuthor(levelId: string): boolean;
+  /** Author → level select. */
+  exitAuthor(): void;
   /** Toggle the unlock-all setting (persisted). */
   setUnlockAll(value: boolean): void;
   /** Toggle the physics overlay setting (persisted). */
@@ -231,6 +242,17 @@ export function createGameMachine(opts: GameMachineOptions): GameMachine {
       if (screen !== "finale") return;
       currentLevelId = null;
       screen = "title";
+    },
+    enterAuthor(levelId) {
+      if (!levels.some((l) => l.id === levelId)) return false;
+      currentLevelId = levelId;
+      screen = "author";
+      return true;
+    },
+    exitAuthor() {
+      if (screen !== "author") return;
+      currentLevelId = null;
+      screen = "levelSelect";
     },
     setUnlockAll(value) {
       persistence.saveSettings({ ...persistence.loadSettings(), unlockAll: value });

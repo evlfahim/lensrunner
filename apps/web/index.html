@@ -142,6 +142,77 @@
         font-size: 1.4rem;
         letter-spacing: 0.2em;
       }
+      /* Author mode: element editor rows, placement form, JSON box. */
+      .author-editor {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .author-element-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+      }
+      .author-element-row {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      .author-element-label {
+        flex: 1;
+        font-size: 0.85rem;
+      }
+      .author-element-row button {
+        min-width: 2.2rem;
+        padding: 0.3rem 0.5rem;
+      }
+      .author-place-form {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+        font-size: 0.85rem;
+      }
+      .author-place-form input {
+        width: 4.5rem;
+        background: #0a0d18;
+        color: #e8ecf8;
+        border: 1px solid #2a3050;
+        border-radius: 4px;
+        padding: 0.25rem 0.4rem;
+      }
+      .author-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .author-editor textarea {
+        width: 100%;
+        min-height: 8rem;
+        background: #0a0d18;
+        color: #e8ecf8;
+        border: 1px solid #2a3050;
+        border-radius: 6px;
+        font-family: ui-monospace, monospace;
+        font-size: 0.75rem;
+        padding: 0.5rem;
+        box-sizing: border-box;
+      }
+      .author-warning {
+        color: #ffd479;
+        border: 1px solid #7a5b1e;
+        border-radius: 6px;
+        padding: 0.5rem 0.7rem;
+      }
+      .author-error {
+        color: #ff9d9d;
+        border: 1px solid #7a2a2a;
+        border-radius: 6px;
+        padding: 0.5rem 0.7rem;
+      }
+      .author-ok {
+        color: #9dffb0;
+      }
     </style>
   </head>
   <body>
