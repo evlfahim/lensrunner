@@ -131,7 +131,7 @@ budget.
 
 ## Status
 
-Steps 1–16 of the plan are complete:
+Steps 1–17 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -165,4 +165,10 @@ Steps 1–16 of the plan are complete:
   placement form, apply-authored-solution, JSON export/import, and
   accidental-completion warnings surfaced inline; campaign levels are never
   mutated by authoring.
-- The remaining accessibility/performance hardening lands in later steps.
+- Accessibility and performance hardening is implemented: reduced-motion
+  setting (R key, persisted, freezes pulse effects and honors
+  `prefers-reduced-motion`), colorblind-safe palette with shape markers (C
+  key, persisted), visible focus rings, an ARIA live run-status announcer
+  (throttled, no spam), a ray-budget cap on rendered beams
+  (`maxRenderBeams`, default 256), and a headless full-campaign test
+  (`apps/web/test/campaign.test.ts`) asserting no crashes across every level.

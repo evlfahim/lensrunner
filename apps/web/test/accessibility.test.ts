@@ -12,13 +12,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { LEVEL_FILES, parseLevelFile, type LevelFile } from "@lensrunner/core";
 import { createRequire } from "node:module";
-import {
-  COLORBLIND_PALETTE,
-  DEFAULT_PALETTE,
-  getPalette,
-} from "../src/render/palette.js";
+import { COLORBLIND_PALETTE, DEFAULT_PALETTE, getPalette } from "../src/render/palette.js";
 import { createGame } from "../src/render/game.js";
-import { createPersistence, createMemoryStorage, DEFAULT_SETTINGS } from "../src/state/persistence.js";
+import {
+  createPersistence,
+  createMemoryStorage,
+  DEFAULT_SETTINGS,
+} from "../src/state/persistence.js";
 import { createGameMachine } from "../src/state/machine.js";
 import { createRunStatusAnnouncer } from "../src/state/runStatus.js";
 
@@ -265,7 +265,13 @@ describe("run status announcer", () => {
     expect(messages).toContain("Photon lost (sub-threshold).");
     // Terminal states are announced once.
     const before = messages.length;
-    announcer.poll({ ...base, time: 3, status: "died", deathReason: "sub-threshold", photon: null });
+    announcer.poll({
+      ...base,
+      time: 3,
+      status: "died",
+      deathReason: "sub-threshold",
+      photon: null,
+    });
     expect(messages.length).toBe(before);
   });
 });

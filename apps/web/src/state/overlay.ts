@@ -425,14 +425,8 @@ export function createOverlay(opts: OverlayOptions): Overlay {
 
   function refresh(): void {
     const { screen } = machine.state;
-    const {
-      unlockAll,
-      physicsOverlay,
-      largeText,
-      reducedMotion,
-      palette,
-      muted,
-    } = machine.state.settings;
+    const { unlockAll, physicsOverlay, largeText, reducedMotion, palette, muted } =
+      machine.state.settings;
     // Only rebuild when the screen or a toggle setting changed
     // (cheap no-op refreshes otherwise).
     if (

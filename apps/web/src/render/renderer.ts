@@ -207,7 +207,14 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame, palette: Pale
 
   for (const receiver of scene.receivers) {
     const state = run.receivers[receiver.elementId];
-    drawReceiver(ctx, receiver, state?.locked ?? false, frame.time, frame.reducedMotion ?? false, palette);
+    drawReceiver(
+      ctx,
+      receiver,
+      state?.locked ?? false,
+      frame.time,
+      frame.reducedMotion ?? false,
+      palette,
+    );
   }
 
   drawEmitter(ctx, frame, palette);
@@ -392,14 +399,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, frame: Frame, palette: Palette
       for (let i = 1; i < beam.points.length; i++) {
         const a = beam.points[i - 1];
         const b = beam.points[i];
-        drawChannelMarker(
-          ctx,
-          beam.channel,
-          (a.x + b.x) / 2,
-          (a.y + b.y) / 2,
-          0.05,
-          palette,
-        );
+        drawChannelMarker(ctx, beam.channel, (a.x + b.x) / 2, (a.y + b.y) / 2, 0.05, palette);
       }
     }
   }
@@ -469,11 +469,7 @@ function beamOnScreen(beam: Beam, camera: Camera): boolean {
 // Photon
 // ---------------------------------------------------------------------------
 
-function drawPhoton(
-  ctx: CanvasRenderingContext2D,
-  frame: Frame,
-  palette: PaletteSet,
-): void {
+function drawPhoton(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const photon = frame.run.photon;
   if (!photon) return;
   ctx.save();

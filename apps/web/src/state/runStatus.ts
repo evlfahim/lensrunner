@@ -38,9 +38,7 @@ export interface RunStatusAnnouncer {
 }
 
 /** Create a run status announcer. */
-export function createRunStatusAnnouncer(
-  opts: RunStatusAnnouncerOptions,
-): RunStatusAnnouncer {
+export function createRunStatusAnnouncer(opts: RunStatusAnnouncerOptions): RunStatusAnnouncer {
   const throttle = opts.throttleSeconds ?? 0.5;
   let lastTime = -Infinity;
   let lastStatus: RunState["status"] | null = null;
