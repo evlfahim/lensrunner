@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "id": "tutorial/mixed",
+  "name": "The Long Way Round",
+  "chapter": "mixed",
+  "bounds": { "width": 16, "height": 10 },
+  "emitter": {
+    "id": "src",
+    "kind": "emitter",
+    "position": { "x": 0, "y": 0 },
+    "rotationDeg": 0,
+    "params": { "beamWidth": 0, "intensity": 1, "channels": "R" }
+  },
+  "elements": [
+    {
+      "id": "m1",
+      "kind": "mirror",
+      "position": { "x": 2, "y": 4 },
+      "rotationDeg": 0,
+      "params": { "length": 3, "reflectivity": 0.95 }
+    },
+    {
+      "id": "m2",
+      "kind": "mirror",
+      "position": { "x": 6, "y": 4 },
+      "rotationDeg": 0,
+      "params": { "length": 3, "reflectivity": 0.95 }
+    }
+  ],
+  "receivers": [
+    {
+      "id": "rx1",
+      "kind": "receiver",
+      "position": { "x": 8, "y": 4 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "R", "minIntensity": 0.1 }
+    }
+  ],
+  "hints": [
+    "Two mirrors can walk your beam around an obstacle.",
+    "First mirror: turn the beam upward. Second mirror: turn it back toward the receiver.",
+    "Place m1 at (4, 0) rotated 45 degrees, then m2 at (4, 4) rotated -45 degrees."
+  ],
+  "solution": {
+    "moves": [
+      { "op": "move", "id": "m1", "position": { "x": 4, "y": 0 } },
+      { "op": "rotate", "id": "m1", "rotationDeg": 45 },
+      { "op": "move", "id": "m2", "position": { "x": 4, "y": 4 } },
+      { "op": "rotate", "id": "m2", "rotationDeg": -45 }
+    ]
+  },
+  "run": { "photonSpeed": 4, "maxSteps": 36000 }
+}

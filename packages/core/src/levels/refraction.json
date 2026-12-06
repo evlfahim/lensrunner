@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "tutorial/refraction",
+  "name": "Bending Light",
+  "chapter": "refraction",
+  "bounds": { "width": 12, "height": 8 },
+  "emitter": {
+    "id": "src",
+    "kind": "emitter",
+    "position": { "x": 0, "y": 0 },
+    "rotationDeg": 0,
+    "params": { "beamWidth": 0, "intensity": 1, "channels": "G" }
+  },
+  "elements": [
+    {
+      "id": "l1",
+      "kind": "lens",
+      "position": { "x": 2, "y": 3 },
+      "rotationDeg": 0,
+      "params": { "focalLength": 2, "aperture": 1.2, "shape": "convex" }
+    }
+  ],
+  "receivers": [
+    {
+      "id": "rx1",
+      "kind": "receiver",
+      "position": { "x": 6, "y": 0 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "G", "minIntensity": 0.1 }
+    }
+  ],
+  "hints": [
+    "A lens bends rays that pass through it toward its focal point.",
+    "The lens starts off the beam's path: drag it onto the beam line.",
+    "A ray through the lens center is not bent — line the lens up with the receiver."
+  ],
+  "solution": {
+    "moves": [
+      { "op": "move", "id": "l1", "position": { "x": 2, "y": 0 } },
+      { "op": "rotate", "id": "l1", "rotationDeg": 0 }
+    ]
+  },
+  "run": { "photonSpeed": 4, "maxSteps": 36000 }
+}

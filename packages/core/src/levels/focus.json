@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "tutorial/focus",
+  "name": "Through the Focus",
+  "chapter": "focus",
+  "bounds": { "width": 12, "height": 8 },
+  "emitter": {
+    "id": "src",
+    "kind": "emitter",
+    "position": { "x": 0, "y": 0 },
+    "rotationDeg": 0,
+    "params": { "beamWidth": 0, "intensity": 1, "channels": "B" }
+  },
+  "elements": [
+    {
+      "id": "l1",
+      "kind": "lens",
+      "position": { "x": 2, "y": 3 },
+      "rotationDeg": 0,
+      "params": { "focalLength": 2, "aperture": 1.2, "shape": "convex" }
+    }
+  ],
+  "receivers": [
+    {
+      "id": "rx1",
+      "kind": "receiver",
+      "position": { "x": 4, "y": 0 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "B", "minIntensity": 0.1 }
+    }
+  ],
+  "hints": [
+    "Parallel rays entering a convex lens all cross at its focal point.",
+    "Put the lens in the beam so the focus lands exactly on the receiver.",
+    "The receiver sits 4 units down-beam: with f = 2, place the lens 2 units before it."
+  ],
+  "solution": {
+    "moves": [
+      { "op": "move", "id": "l1", "position": { "x": 2, "y": 0 } },
+      { "op": "rotate", "id": "l1", "rotationDeg": 0 }
+    ]
+  },
+  "run": { "photonSpeed": 4, "maxSteps": 36000 }
+}

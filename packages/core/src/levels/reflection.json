@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "tutorial/reflection",
+  "name": "First Light",
+  "chapter": "reflection",
+  "bounds": { "width": 12, "height": 8 },
+  "emitter": {
+    "id": "src",
+    "kind": "emitter",
+    "position": { "x": 0, "y": 0 },
+    "rotationDeg": 0,
+    "params": { "beamWidth": 0, "intensity": 1, "channels": "R" }
+  },
+  "elements": [
+    {
+      "id": "m1",
+      "kind": "mirror",
+      "position": { "x": 2, "y": 3 },
+      "rotationDeg": 0,
+      "params": { "length": 3, "reflectivity": 0.95 }
+    }
+  ],
+  "receivers": [
+    {
+      "id": "rx1",
+      "kind": "receiver",
+      "position": { "x": 4, "y": 4 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "R", "minIntensity": 0.1 }
+    }
+  ],
+  "hints": [
+    "A mirror reflects your beam like a billiard ball: the angle in equals the angle out.",
+    "Drag the mirror into the beam's path, then rotate it 45 degrees.",
+    "A 45-degree mirror turns a horizontal beam straight up toward the receiver."
+  ],
+  "solution": {
+    "moves": [
+      { "op": "move", "id": "m1", "position": { "x": 4, "y": 0 } },
+      { "op": "rotate", "id": "m1", "rotationDeg": 45 }
+    ]
+  },
+  "run": { "photonSpeed": 4, "maxSteps": 36000 }
+}

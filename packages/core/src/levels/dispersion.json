@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "id": "tutorial/dispersion",
+  "name": "Split the Rainbow",
+  "chapter": "dispersion",
+  "bounds": { "width": 14, "height": 8 },
+  "emitter": {
+    "id": "src",
+    "kind": "emitter",
+    "position": { "x": 0, "y": 0 },
+    "rotationDeg": 0,
+    "params": { "beamWidth": 0, "intensity": 1, "channels": "RGB" }
+  },
+  "elements": [
+    {
+      "id": "p1",
+      "kind": "prism",
+      "position": { "x": 2, "y": 4 },
+      "rotationDeg": 0,
+      "params": {
+        "vertices": [
+          { "x": -1, "y": 0.5 },
+          { "x": 0, "y": -1 },
+          { "x": 1, "y": 0.5 }
+        ],
+        "index": 1.5
+      }
+    }
+  ],
+  "receivers": [
+    {
+      "id": "rxR",
+      "kind": "receiver",
+      "position": { "x": 8, "y": 0.4 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "R", "minIntensity": 0.05 }
+    },
+    {
+      "id": "rxG",
+      "kind": "receiver",
+      "position": { "x": 8, "y": 0 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "G", "minIntensity": 0.05 }
+    },
+    {
+      "id": "rxB",
+      "kind": "receiver",
+      "position": { "x": 8, "y": -0.4 },
+      "rotationDeg": 0,
+      "params": { "radius": 0.6, "channels": "B", "minIntensity": 0.05 }
+    }
+  ],
+  "hints": [
+    "A prism bends each color by a slightly different amount: blue most, red least.",
+    "Drop the prism into the white beam so all three channels enter the glass.",
+    "The receivers are stacked vertically: the prism fans the channels out for you."
+  ],
+  "solution": {
+    "moves": [
+      { "op": "move", "id": "p1", "position": { "x": 3, "y": 0 } },
+      { "op": "rotate", "id": "p1", "rotationDeg": 0 }
+    ]
+  },
+  "run": { "photonSpeed": 4, "maxSteps": 36000 }
+}
