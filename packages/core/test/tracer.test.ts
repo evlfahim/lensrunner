@@ -318,6 +318,22 @@ describe("golden trace: prism", () => {
     expect(b.depth).toBe(3);
     expect(b.end).toBe("escape");
     expect(b.points).toHaveLength(5);
+    // Physics pin 1: the incidence angle at the hypotenuse (45°) is ABOVE the
+    // per-channel critical angle asin(1/nR) ≈ 42.0°, so TIR is mandatory.
+    const nR = channelIndexOf(1.5, "R");
+    const critical = Math.asin(1 / nR);
+    const incidence = Math.PI / 4; // hypotenuse normal (0.707, 0.707) vs dir (1,0)
+    expect(incidence).toBeGreaterThan(critical);
+    // Physics pin 2: the reflected segment must be exactly reflect((1,0),
+    // (0.707,0.707)) = (0,-1) — straight down, NOT a refracted escape ray.
+    const hit = b.points[2];
+    const refl = b.points[3];
+    expect(hit).toEqual({ x: 1, y: 1 });
+    const rdx = refl.x - hit.x;
+    const rdy = refl.y - hit.y;
+    const rlen = Math.hypot(rdx, rdy);
+    expect(rdx / rlen).toBeCloseTo(0, 9);
+    expect(rdy / rlen).toBeCloseTo(-1, 9);
     expect(golden([b])).toMatchInlineSnapshot(`
       [
         {
@@ -355,7 +371,6 @@ describe("golden trace: prism", () => {
     // (entering + exiting) apply; the reflection itself is lossless. Both
     // crossings are at normal incidence (cosI = 1), so the expected intensity
     // is exactly (1 - r0)² with r0 = ((1 - nR)/(1 + nR))².
-    const nR = channelIndexOf(1.5, "R");
     const r0 = ((1 - nR) / (1 + nR)) ** 2;
     expect(b.intensity).toBeCloseTo((1 - r0) ** 2, 6);
     expect(b.intensity).toBeGreaterThan(0.9);
