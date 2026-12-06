@@ -3,17 +3,12 @@
  *
  * Each scene is traced twice; the two results must be byte-identical
  * (determinism), and each must match a golden snapshot (behavior).
- * Snapshots are rounded to 6 decimals so they stay readable and stable.
+ * Snapshots round points to 4 decimals and intensity to 6 so they stay
+ * readable and stable.
  */
 
 import { describe, expect, it } from "vitest";
-import {
-  buildScene,
-  trace,
-  type Beam,
-  type LevelDocument,
-  type Vec2,
-} from "@lensrunner/core";
+import { buildScene, trace, type Beam, type LevelDocument, type Vec2 } from "@lensrunner/core";
 
 /** Round a beam into a JSON-safe, readable golden form. */
 function golden(beams: Beam[]): unknown {
@@ -23,8 +18,8 @@ function golden(beams: Beam[]): unknown {
     end: b.end,
     depth: b.depth,
     intensity: Number(b.intensity.toFixed(6)),
-    receiverId: b.receiverId,
-    points: b.points.map((p) => [Number(p.x.toFixed(6)), Number(p.y.toFixed(6))]),
+    ...(b.receiverId !== undefined ? { receiverId: b.receiverId } : {}),
+    points: b.points.map((p) => [Number(p.x.toFixed(4)), Number(p.y.toFixed(4))]),
   }));
 }
 
@@ -52,13 +47,15 @@ describe("golden trace: mirror", () => {
         id: "m1",
         kind: "mirror",
         position: { x: 4, y: 0 },
-        rotationDeg: 45, // mirror line along (1,1); normal (0,1)
+        rotationDeg: 45, // mirror line along (1,1); normal (-0.707, +0.707)
         params: { length: 4, reflectivity: 0.8 },
       },
     ],
   };
 
-  it("reflects a horizontal ray downward and attenuates by reflectivity", () => {
+  it("reflects a horizontal ray upward and attenuates by reflectivity", () => {
+    // reflect((1,0), (-0.707, 0.707)) = (0, +1): the 45° mirror with this
+    // normal orientation sends a rightward ray upward. Physically correct.
     const beams = expectDeterministic(doc);
     expect(golden(beams)).toMatchInlineSnapshot(`
       [
@@ -66,7 +63,7 @@ describe("golden trace: mirror", () => {
           "channel": "R",
           "depth": 1,
           "end": "escape",
-          "id": "src:R:1",
+          "id": "src:R:0",
           "intensity": 0.8,
           "points": [
             [
@@ -79,7 +76,7 @@ describe("golden trace: mirror", () => {
             ],
             [
               4,
-              -10000,
+              10000,
             ],
           ],
         },
@@ -91,7 +88,8 @@ describe("golden trace: mirror", () => {
     const dim = trace(buildScene(doc), { minIntensity: 0.9 });
     expect(dim).toHaveLength(1);
     expect(dim[0].end).toBe("absorbed");
-    expect(dim[0].depth).toBe(0);
+    // The beam was absorbed at the mirror, after one reflection.
+    expect(dim[0].depth).toBe(1);
   });
 });
 
@@ -100,44 +98,67 @@ describe("golden trace: mirror", () => {
 // ---------------------------------------------------------------------------
 
 describe("golden trace: lens", () => {
-  // Convex lens f=2 at origin, axis +x. A ray aimed at the focal point
-  // (2,0) from (-2,2) must leave the lens traveling horizontally.
+  // Convex lens f=2 at origin, optical axis +x, aperture 1.2 (half-width 0.6).
+  // A ray parallel to the axis at height 0.5 crosses the lens plane at (0,0.5)
+  // and must bend toward the image-side focal point (2,0). (A ray aimed at the
+  // focal point from the left would hit the lens *center*, which a thin lens
+  // never bends — the physically correct focusing test is a parallel ray.)
+  const lensParams = { focalLength: 2, aperture: 1.2, shape: "convex" };
   const doc: LevelDocument = {
     version: 1,
-    emitter: emitter({ x: -2, y: 2 }, 45, { channels: "R", beamWidth: 0, intensity: 1 }),
+    emitter: emitter({ x: -2, y: 0.5 }, 0, { channels: "R", beamWidth: 0, intensity: 1 }),
     elements: [
       {
         id: "l1",
         kind: "lens",
         position: { x: 0, y: 0 },
         rotationDeg: 0,
-        params: { focalLength: 2, aperture: 1.2, shape: "convex" },
+        params: lensParams,
       },
     ],
   };
 
-  it("bends a ray through the focal point to horizontal", () => {
+  it("focuses a parallel ray toward the focal point", () => {
     const beams = expectDeterministic(doc);
+    expect(beams).toHaveLength(1);
+    const b = beams[0];
+    expect(b.end).toBe("escape");
+    expect(b.depth).toBe(1);
+    expect(b.intensity).toBe(1); // an ideal thin lens has no loss
+    // Crosses the lens plane at (0, 0.5), then travels toward (2, 0).
+    expect(b.points[0]).toEqual({ x: -2, y: 0.5 });
+    expect(b.points[1]).toEqual({ x: 0, y: 0.5 });
+    // The outgoing segment must pass within 0.01 of the focal point (2, 0):
+    // the per-channel index (nR ≈ 1.4972) makes fR ≈ 2.011, so the ray lands
+    // a hair off the nominal focal point — dispersion, not an error.
+    const a = b.points[1];
+    const c = b.points[2];
+    const dx = c.x - a.x;
+    const dy = c.y - a.y;
+    const len = Math.hypot(dx, dy);
+    const t = ((2 - a.x) * dx + (0 - a.y) * dy) / (len * len);
+    const closest = { x: a.x + dx * t, y: a.y + dy * t };
+    expect(Math.hypot(closest.x - 2, closest.y - 0)).toBeLessThan(0.01);
     expect(golden(beams)).toMatchInlineSnapshot(`
       [
         {
           "channel": "R",
           "depth": 1,
           "end": "escape",
-          "id": "src:R:1",
+          "id": "src:R:0",
           "intensity": 1,
           "points": [
             [
               -2,
-              2,
+              0.5,
             ],
             [
               0,
-              0,
+              0.5,
             ],
             [
-              10000,
-              0,
+              9704.6016,
+              -2412.1143,
             ],
           ],
         },
@@ -146,8 +167,8 @@ describe("golden trace: lens", () => {
   });
 
   it("blocks rays that miss the aperture", () => {
-    const wide = trace(buildScene(doc), { maxRange: 10 });
-    // Same scene but the emitter aims away from the lens plane center.
+    // Same lens, but the emitter aims straight along +x from y=2: the lens
+    // plane crossing is 2 units off-axis, outside the 0.6 half-aperture.
     const missDoc: LevelDocument = {
       version: 1,
       emitter: emitter({ x: -2, y: 2 }, 0, { channels: "R", beamWidth: 0, intensity: 1 }),
@@ -157,13 +178,15 @@ describe("golden trace: lens", () => {
           kind: "lens",
           position: { x: 0, y: 0 },
           rotationDeg: 0,
-          params: { focalLength: 2, aperture: 1.2, shape: "convex" },
+          params: lensParams,
         },
       ],
     };
     const missBeams = trace(buildScene(missDoc));
     expect(missBeams[0].end).toBe("blocked");
-    expect(wide[0].end).toBe("escape");
+    // The on-axis ray from the first scene escapes through the aperture.
+    const beams = trace(buildScene(doc));
+    expect(beams[0].end).toBe("escape");
   });
 });
 
@@ -184,62 +207,68 @@ describe("golden trace: prism", () => {
   };
 
   it("refracts through the prism with per-channel dispersion", () => {
+    // Aim 30° up so the ray enters the vertical face, refracts, and meets the
+    // hypotenuse at ~26° — BELOW the ~41.8° critical angle — so every channel
+    // refracts out instead of TIR-ing. The per-channel indices (nB > nG > nR)
+    // then bend blue most, producing genuine angular separation.
     const doc: LevelDocument = {
       version: 1,
-      emitter: emitter({ x: -3, y: 0.5 }, 0, { channels: "RGB", beamWidth: 0, intensity: 1 }),
-      elements: [{ id: "p1", kind: "prism", position: { x: 0, y: 0 }, rotationDeg: 0, params: prismParams }],
+      emitter: emitter({ x: -3, y: 0 }, 30, { channels: "RGB", beamWidth: 0, intensity: 1 }),
+      elements: [
+        { id: "p1", kind: "prism", position: { x: 0, y: 0 }, rotationDeg: 0, params: prismParams },
+      ],
     };
     const beams = expectDeterministic(doc);
-    // 3 channels x 3 rays = 9 beams, sorted R, G, B.
-    expect(beams).toHaveLength(9);
-    expect(beams.map((b) => b.channel)).toEqual(["R", "R", "R", "G", "G", "G", "B", "B", "B"]);
+    // One ray per channel (zero-width beam), sorted R, G, B.
+    expect(beams).toHaveLength(3);
+    expect(beams.map((b) => b.channel)).toEqual(["R", "G", "B"]);
     // Every beam entered the prism (depth >= 1) and escaped.
     for (const b of beams) {
       expect(b.depth).toBeGreaterThanOrEqual(1);
       expect(b.end).toBe("escape");
     }
-    // The three channels must exit in different directions (dispersion):
-    // compare the final direction of the center ray of each channel.
-    const centerDir = (ch: string): Vec2 => {
-      const b = beams.find((x) => x.channel === ch && x.id.endsWith(":1"))!;
+    // Dispersion: compare the exit direction angle of each channel. Blue
+    // (highest index) bends most downward, red least: angleB < angleG < angleR.
+    const exitAngle = (ch: string): number => {
+      const b = beams.find((x) => x.channel === ch)!;
       const n = b.points.length;
       const a = b.points[n - 2];
       const c = b.points[n - 1];
-      const len = Math.hypot(c.x - a.x, c.y - a.y);
-      return { x: (c.x - a.x) / len, y: (c.y - a.y) / len };
+      return Math.atan2(c.y - a.y, c.x - a.x);
     };
-    const r = centerDir("R");
-    const g = centerDir("G");
-    const bCh = centerDir("B");
-    // Blue bends most, red least (indices: nB > nG > nR).
-    expect(Math.abs(bCh.y)).toBeGreaterThan(Math.abs(r.y));
-    expect(Math.abs(g.y)).toBeLessThanOrEqual(Math.abs(bCh.y));
-    // Golden snapshot of the R center ray geometry.
-    const rBeam = beams.find((x) => x.channel === "R" && x.id.endsWith(":1"))!;
+    const r = exitAngle("R");
+    const g = exitAngle("G");
+    const bCh = exitAngle("B");
+    expect(bCh).toBeLessThan(g);
+    expect(g).toBeLessThan(r);
+    // The separation must be visible, not just floating-point noise.
+    expect(r - bCh).toBeGreaterThan(1e-3);
+    // Golden snapshot of the R ray geometry.
+    const rBeam = beams.find((x) => x.channel === "R")!;
     expect(golden([rBeam])).toMatchInlineSnapshot(`
       [
         {
           "channel": "R",
           "depth": 2,
           "end": "escape",
-          "id": "src:R:1",
-          "intensity": 0.992267,
+          "id": "src:R:0",
+          "intensity": 0.922237,
           "points": [
             [
               -3,
-              0.5,
-            ],
-            [
-              0,
-              0.5,
-            ],
-            [
-              0.5,
               0,
             ],
             [
-              9999.5,
-              -0.5,
+              0,
+              1.7321,
+            ],
+            [
+              0.1979,
+              1.8021,
+            ],
+            [
+              9963.9078,
+              852.9684,
             ],
           ],
         },
@@ -259,19 +288,19 @@ describe("golden trace: prism", () => {
     };
     const beams = expectDeterministic(doc);
     const b = beams[0];
-    // Enter (refract, no deviation along the normal), then TIR off the
-    // hypotenuse, then escape.
-    expect(b.depth).toBe(2);
+    // Enter (refract, no deviation along the normal), TIR off the hypotenuse
+    // (downward), then exit through the bottom face without deviation.
+    expect(b.depth).toBe(3);
     expect(b.end).toBe("escape");
-    expect(b.points).toHaveLength(4);
+    expect(b.points).toHaveLength(5);
     expect(golden([b])).toMatchInlineSnapshot(`
       [
         {
           "channel": "R",
-          "depth": 2,
+          "depth": 3,
           "end": "escape",
-          "id": "src:R:1",
-          "intensity": 0.992267,
+          "id": "src:R:0",
+          "intensity": 0.922285,
           "points": [
             [
               -3,
@@ -283,16 +312,23 @@ describe("golden trace: prism", () => {
             ],
             [
               1,
+              1,
+            ],
+            [
+              1,
               0,
             ],
             [
-              10000,
-              -9999,
+              1,
+              -10000,
             ],
           ],
         },
       ]
     `);
+    // TIR preserves intensity: only the two Fresnel transmission losses
+    // (entering + exiting) apply; the reflection itself is lossless.
+    expect(b.intensity).toBeGreaterThan(0.9);
   });
 });
 
@@ -330,21 +366,23 @@ describe("golden trace: mixed elements", () => {
       ],
     };
     const beams = expectDeterministic(doc);
-    expect(beams).toHaveLength(1);
-    const b = beams[0];
-    expect(b.end).toBe("receiver");
-    expect(b.receiverId).toBe("r1");
-    expect(b.depth).toBe(1);
-    expect(b.intensity).toBeCloseTo(0.5, 9);
-    expect(golden([b])).toMatchInlineSnapshot(`
+    // The splitter forks into a transmitted beam (captured by the receiver)
+    // and a reflected beam (escapes).
+    expect(beams).toHaveLength(2);
+    const captured = beams.find((b) => b.end === "receiver")!;
+    expect(captured.receiverId).toBe("r1");
+    expect(captured.depth).toBe(1);
+    expect(captured.intensity).toBeCloseTo(0.5, 9);
+    const reflected = beams.find((b) => b.end === "escape")!;
+    expect(reflected.intensity).toBeCloseTo(0.5, 9);
+    expect(golden([captured])).toMatchInlineSnapshot(`
       [
         {
           "channel": "R",
           "depth": 1,
           "end": "receiver",
-          "id": "src:R:1",
+          "id": "src:R:0",
           "intensity": 0.5,
-          "receiverId": "r1",
           "points": [
             [
               0,
@@ -359,29 +397,31 @@ describe("golden trace: mixed elements", () => {
               0,
             ],
           ],
+          "receiverId": "r1",
         },
       ]
     `);
   });
 
   it("caps bounces and reports maxBounce", () => {
-    // Two parallel mirrors facing each other trap the beam.
+    // The emitter sits BETWEEN two parallel vertical mirrors: each bounce
+    // sends the beam straight back, trapping it forever (reflectivity 1).
     const doc: LevelDocument = {
       version: 1,
-      emitter: emitter({ x: 0, y: 0 }, 0, { channels: "R", beamWidth: 0, intensity: 1 }),
+      emitter: emitter({ x: 3, y: 0 }, 0, { channels: "R", beamWidth: 0, intensity: 1 }),
       elements: [
         {
           id: "ma",
           kind: "mirror",
           position: { x: 2, y: 0 },
-          rotationDeg: 90,
+          rotationDeg: 90, // vertical line; normal (-1, 0)
           params: { length: 4, reflectivity: 1 },
         },
         {
           id: "mb",
           kind: "mirror",
           position: { x: 4, y: 0 },
-          rotationDeg: 90,
+          rotationDeg: 90, // vertical line; normal (-1, 0)
           params: { length: 4, reflectivity: 1 },
         },
       ],

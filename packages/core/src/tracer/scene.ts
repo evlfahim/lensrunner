@@ -3,7 +3,7 @@
  * structures the tracer walks. Pure data — no DOM, no mutation after build.
  */
 
-import { add, scale, sub, type Vec2 } from "../math/vec2.js";
+import { add, scale, type Vec2 } from "../math/vec2.js";
 import { axisDir, computeGeometry, validateElementData } from "../elements/definitions.js";
 import type { ElementData, Surface, ValidatedElement } from "../elements/common.js";
 import type { LevelDocument } from "../elements/schema.js";

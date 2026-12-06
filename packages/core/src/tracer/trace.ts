@@ -20,7 +20,6 @@ import {
   reflect,
   refract,
 } from "../math/ray.js";
-import type { Surface } from "../elements/common.js";
 import { CHANNELS, channelIndexOf, type Channel } from "./channels.js";
 import { offsetPerpendicular, type Scene, type SceneSurface } from "./scene.js";
 
@@ -118,9 +117,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
   for (const channel of scene.emitter.channels) {
     for (let i = 0; i < rayCount; i++) {
       const offset =
-        rayCount === 1
-          ? 0
-          : scene.emitter.beamWidth * (i / (RAYS_PER_CHANNEL - 1) - 0.5); // [-w/2 .. +w/2]
+        rayCount === 1 ? 0 : scene.emitter.beamWidth * (i / (RAYS_PER_CHANNEL - 1) - 0.5); // [-w/2 .. +w/2]
       const start = offsetPerpendicular(scene.emitter.origin, scene.emitter.direction, offset);
       queue.push({
         origin: start,
@@ -193,7 +190,9 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
             break;
           }
           // Thin lens: the plane component of the direction changes by -h/f.
-          // Per-channel focal length from the lensmaker relation f ∝ 1/(n-1).
+          // Per-channel focal length from the lensmaker relation f ∝ 1/(n-1):
+          // a higher index (blue) shortens the focal length, so blue bends
+          // more than red — the same dispersion ordering as a prism.
           const nBase = 1.5; // reference; dispersion scales f per channel
           const nCh = channelIndexOf(nBase, current.channel);
           const f = (lens.focalLength * (nBase - 1)) / (nCh - 1);
@@ -211,7 +210,13 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
           const role = hit.sceneSurface!.role;
           const surface = hit.sceneSurface!.surface;
           if (role === "absorber" || role === "slit" || role === "gate") {
-            beams.push(finishBeam(advanced, scene.emitter.elementId, role === "absorber" ? "absorbed" : "blocked"));
+            beams.push(
+              finishBeam(
+                advanced,
+                scene.emitter.elementId,
+                role === "absorber" ? "absorbed" : "blocked",
+              ),
+            );
             terminated = true;
             break;
           }
@@ -304,11 +309,7 @@ function spawnIndexOf(beam: Beam): number {
   return Number(parts[parts.length - 1]);
 }
 
-function finishBeam(
-  ray: ActiveRay,
-  emitterId: string,
-  end: BeamEnd,
-): Beam {
+function finishBeam(ray: ActiveRay, emitterId: string, end: BeamEnd): Beam {
   return {
     id: `${emitterId}:${ray.channel}:${ray.spawnIndex}`,
     channel: ray.channel,
@@ -337,7 +338,10 @@ function findNearestHit(ray: ActiveRay, scene: Scene): NearestHit | null {
   for (let p = 0; p < scene.prisms.length; p++) {
     const prism = scene.prisms[p];
     for (let i = 0; i < prism.surfaces.length; i++) {
-      const result = intersectRaySegment(ray, makeSegment(prism.surfaces[i].a, prism.surfaces[i].b));
+      const result = intersectRaySegment(
+        ray,
+        makeSegment(prism.surfaces[i].a, prism.surfaces[i].b),
+      );
       if (result.kind === "hit") {
         const ss: SceneSurface = {
           elementId: prism.elementId,
