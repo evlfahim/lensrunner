@@ -10,6 +10,10 @@
  *
  * The loop is renderer-agnostic: it takes any 2D context, so the headless
  * benchmark can drive the exact same code path with node-canvas.
+ *
+ * Element edits (move/rotate/add/remove) go through the undo history: every
+ * recorded edit stores before/after snapshots of the level's elements array,
+ * so undo/redo restore whole states and re-trace immediately.
  */
 
 import {
@@ -17,6 +21,7 @@ import {
   createRun,
   parseLevelFile,
   type Beam,
+  type ElementData,
   type LevelFile,
   type RunController,
   type RunState,
@@ -24,6 +29,7 @@ import {
 } from "@lensrunner/core";
 import { Camera } from "./camera.js";
 import { renderFrame } from "./renderer.js";
+import { createHistory, type Edit, type HistoryController } from "../input/history.js";
 
 export interface GameOptions {
   /** Canvas width/height in pixels. */
@@ -53,19 +59,51 @@ export interface Game {
   readonly state: RunState;
   /** True while an element is being dragged (beams still re-trace). */
   readonly dragging: boolean;
+  /** Currently selected element id (null when nothing is selected). */
+  readonly selectedId: string | null;
+  /** Undo/redo history for element edits. */
+  readonly history: HistoryController;
   /** Move an element to a world position and re-trace immediately. */
   moveElement(id: string, position: { x: number; y: number }): void;
   /** Rotate an element and re-trace immediately. */
   rotateElement(id: string, rotationDeg: number): void;
   /** Begin/end a drag interaction (affects HUD + re-trace cadence). */
   setDragging(dragging: boolean): void;
+  /**
+   * Begin an undoable edit (e.g. a drag): snapshots the current elements.
+   * The returned handle's `commit()` records the edit when the live elements
+   * differ from the snapshot; `cancel()` discards it.
+   */
+  beginEdit(label: string): { commit(): void; cancel(): void };
+  /** Select an element by id (null clears the selection). */
+  select(id: string | null): void;
+  /**
+   * Add a new element. When `record` is true the add is undoable.
+   * Returns false when the id is already taken.
+   */
+  addElement(element: ElementData, record?: boolean): boolean;
+  /** Remove an element by id. When `record` is true the removal is undoable. */
+  removeElement(id: string, record?: boolean): boolean;
+  /** Undo the most recent edit; returns false when nothing to undo. */
+  undo(): boolean;
+  /** Redo the most recently undone edit; returns false when nothing to redo. */
+  redo(): boolean;
   /** Restart the run from the emitter. */
   reset(): void;
+  /**
+   * Restore the untouched level (elements back to their authored state,
+   * history cleared) and restart the run.
+   */
+  resetLevel(): void;
   /**
    * Advance and render exactly one frame. `dt` is real seconds since the
    * previous frame; the benchmark passes a fixed 1/60.
    */
   frame(dt: number): void;
+}
+
+function cloneElements(elements: readonly ElementData[]): ElementData[] {
+  return JSON.parse(JSON.stringify(elements)) as ElementData[];
 }
 
 /** Create a game bound to a 2D context and a level document. */
@@ -102,6 +140,11 @@ export function createGame(
   let dragging = false;
   let accumulator = 0;
   let simTime = 0;
+  let selectedId: string | null = null;
+
+  // The untouched level snapshot: `resetLevel` restores elements from it.
+  const pristineElements = cloneElements(level.elements);
+  const history = createHistory();
 
   /** Rebuild the scene from the (mutated) level document and re-trace. */
   function rebuild(): void {
@@ -111,8 +154,55 @@ export function createGame(
     run = createRun(scene, runOpts);
   }
 
-  function findElement(id: string) {
+  function findElement(id: string): ElementData | undefined {
     return level.elements.find((el) => el.id === id) ?? level.receivers.find((el) => el.id === id);
+  }
+
+  /**
+   * Apply an edit with undo recording: snapshot before, mutate, snapshot
+   * after, commit. `mutate` returns false to abort (no history entry).
+   */
+  function record(label: string, mutate: () => boolean): boolean {
+    const before = cloneElements(level.elements);
+    if (!mutate()) return false;
+    const after = cloneElements(level.elements);
+    history.begin(label, before).commit(after);
+    undoStack.push({ label, before, after });
+    redoStack.length = 0; // a new edit invalidates the redo branch
+    return true;
+  }
+
+  /** Apply a stored snapshot to the live level and rebuild. */
+  function applySnapshot(elements: readonly ElementData[]): void {
+    level.elements = cloneElements(elements);
+    if (selectedId !== null && !findElement(selectedId)) selectedId = null;
+    rebuild();
+  }
+
+  /**
+   * Undo/redo. The history controller owns the edit stacks (before/after
+   * snapshots); the game mirrors them here so undo/redo can apply the right
+   * snapshot to the live level.
+   */
+  const undoStack: Edit[] = [];
+  const redoStack: Edit[] = [];
+
+  function undoEdit(): boolean {
+    const edit = undoStack.pop();
+    if (!edit) return false;
+    history.undo();
+    redoStack.push(edit);
+    applySnapshot(edit.before);
+    return true;
+  }
+
+  function redoEdit(): boolean {
+    const edit = redoStack.pop();
+    if (!edit) return false;
+    history.redo();
+    undoStack.push(edit);
+    applySnapshot(edit.after);
+    return true;
   }
 
   const game: Game = {
@@ -137,6 +227,12 @@ export function createGame(
     get dragging() {
       return dragging;
     },
+    get selectedId() {
+      return selectedId;
+    },
+    get history() {
+      return history;
+    },
     moveElement(id, position) {
       const el = findElement(id);
       if (!el) throw new Error(`unknown element id: ${id}`);
@@ -152,7 +248,89 @@ export function createGame(
     setDragging(value) {
       dragging = value;
     },
+    beginEdit(label) {
+      const before = cloneElements(level.elements);
+      let started = true;
+      return {
+        commit() {
+          if (!started) return;
+          started = false;
+          const after = cloneElements(level.elements);
+          const changed =
+            before.length !== after.length ||
+            before.some((el, i) => {
+              const other = after[i];
+              return (
+                !other ||
+                el.id !== other.id ||
+                el.rotationDeg !== other.rotationDeg ||
+                el.position.x !== other.position.x ||
+                el.position.y !== other.position.y
+              );
+            });
+          if (changed) {
+            history.record(label, before, after);
+            undoStack.push({ label, before, after });
+            redoStack.length = 0;
+          }
+        },
+        cancel() {
+          started = false;
+        },
+      };
+    },
+    select(id) {
+      selectedId = id;
+    },
+    addElement(element, recordEditFlag = true) {
+      if (findElement(element.id)) return false;
+      const data = cloneElements([element])[0];
+      if (recordEditFlag) {
+        record(`place ${element.id}`, () => {
+          level.elements.push(data);
+          return true;
+        });
+      } else {
+        level.elements.push(data);
+        rebuild();
+      }
+      return true;
+    },
+    removeElement(id, recordEditFlag = true) {
+      const index = level.elements.findIndex((el) => el.id === id);
+      if (index < 0) return false;
+      if (recordEditFlag) {
+        record(`remove ${id}`, () => {
+          const i = level.elements.findIndex((el) => el.id === id);
+          if (i < 0) return false;
+          level.elements.splice(i, 1);
+          return true;
+        });
+      } else {
+        level.elements.splice(index, 1);
+        rebuild();
+      }
+      if (selectedId === id) selectedId = null;
+      return true;
+    },
+    undo() {
+      return undoEdit();
+    },
+    redo() {
+      return redoEdit();
+    },
     reset() {
+      run.reset();
+      accumulator = 0;
+      simTime = 0;
+    },
+    resetLevel() {
+      level.elements = cloneElements(pristineElements);
+      selectedId = null;
+      history.clear();
+      undoStack.length = 0;
+      redoStack.length = 0;
+      rebuild();
       run.reset();
       accumulator = 0;
       simTime = 0;
@@ -186,6 +364,7 @@ export function createGame(
         run: run.state,
         camera,
         time: simTime,
+        selectedId,
       });
     },
   };

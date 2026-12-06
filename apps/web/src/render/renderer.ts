@@ -34,6 +34,8 @@ export interface Frame {
   camera: Camera;
   /** Seconds since the frame loop started (for shimmer/pulse effects). */
   time: number;
+  /** Selected element id (drawn with a highlight ring), or null. */
+  selectedId?: string | null;
 }
 
 /** Draw one full frame: background, grid, elements, beams, photon, HUD. */
@@ -50,6 +52,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, frame: Frame): void {
   ctx.save();
   camera.apply(ctx);
   drawElements(ctx, frame);
+  drawSelection(ctx, frame);
   drawBeams(ctx, frame);
   drawPhoton(ctx, frame);
   ctx.restore();
@@ -179,6 +182,23 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
   }
 
   drawEmitter(ctx, frame);
+}
+
+function drawSelection(ctx: CanvasRenderingContext2D, frame: Frame): void {
+  const id = frame.selectedId;
+  if (!id) return;
+  const el = frame.level.elements.find((e) => e.id === id);
+  if (!el) return;
+  ctx.save();
+  ctx.strokeStyle = PALETTE.hudText;
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 0.03;
+  ctx.setLineDash([0.12, 0.08]);
+  ctx.beginPath();
+  ctx.arc(el.position.x, el.position.y, 0.45, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
 }
 
 function drawEmitter(ctx: CanvasRenderingContext2D, frame: Frame): void {
