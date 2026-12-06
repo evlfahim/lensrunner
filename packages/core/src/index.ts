@@ -8,6 +8,9 @@ export const CORE_VERSION = "0.1.0";
 export * from "./math/vec2.js";
 export * from "./math/scalar.js";
 export * from "./math/ray.js";
+export * from "./elements/common.js";
+export * from "./elements/definitions.js";
+export * from "./elements/schema.js";
 
 /** A minimal deterministic PRNG (mulberry32) used by future run simulation. */
 export function createRng(seed: number): () => number {

@@ -28,16 +28,24 @@ apps/web        @lensrunner/web  — Canvas 2D renderer, input and game states (
 
 ## Status
 
-Step 2 of the plan: pure 2D math and ray primitives implemented in `packages/core`:
+Step 3 of the plan: the optical element model is defined in `packages/core`:
 
-- `src/math/vec2.ts` — Vec2 ops (add/sub/scale/dot/cross/length/normalize/rotate/perp/lerp/equals)
-- `src/math/scalar.ts` — clamp/clamp01/lerp/inverseLerp/remap/snap/angle wrapping
-- `src/math/ray.ts` — Ray & Segment primitives, ray–segment / segment–segment / ray–line
-  intersection (discriminated-union results, no exceptions in the hot path), closest-point-on-
-  segment, Fresnel-style `reflect`, Snell `refract` with total-internal-reflection detection,
-  and `criticalAngle`
+- `src/elements/common.ts` — shared types: `ElementKind`, `ElementData` (pure JSON
+  data), `ValidatedElement`, `Surface`, `LensPlane`, `ElementGeometry`
+- `src/elements/definitions.ts` — one definition per kind (emitter, finite
+  double-sided mirror, thin convex/concave lens, convex-polygon prism, slit,
+  splitter, absorber, color receiver, moving gate) with param validation,
+  defaults, world-space geometry, and the `ELEMENT_REGISTRY`
+  (`getDefinition` / `hasKind` / `validateElementData` / `computeGeometry`).
+  `focusParallelRays()` implements the thin-lens model: parallel rays bend on
+  the lens plane and converge at the computed focal point (concave lenses
+  diverge from the virtual focus).
+- `src/elements/schema.ts` — `validateLevel()` JSON-schema validation for level
+  documents (unknown kinds, duplicate ids, misplaced emitter, malformed params
+  are reported as issues, never thrown).
 
-Covered by 41 unit tests including edge cases (parallel/degenerate segments, behind-the-ray
-misses, endpoint hits, grazing incidence at the critical angle, dense→rare vs rare→dense
-refraction). The deterministic PRNG from step 1 remains exported. The ray tracer, run
-simulation and renderer land in later steps.
+Covered by 20 unit tests including the required thin-lens focus proof (parallel
+rays pass through the focal point to 1e-9), registry completeness, geometry of
+mirrors/lenses/prisms/slits, and schema edge cases. Steps 1–2 (math/ray
+primitives, 43 tests) remain green; the ray tracer, run simulation and renderer
+land in later steps.
