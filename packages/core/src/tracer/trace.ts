@@ -109,13 +109,18 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
   const beams: Beam[] = [];
 
   // --- Spawn: fan the emitter across its beam width, per channel. ---
+  // A zero-width beam is a single ray; a finite-width beam fans out across
+  // RAYS_PER_CHANNEL samples spanning [-w/2 .. +w/2].
+  const rayCount = scene.emitter.beamWidth > 1e-9 ? RAYS_PER_CHANNEL : 1;
   const queue: ActiveRay[] = [];
   let spawnIndex = 0;
   let processed = 0;
   for (const channel of scene.emitter.channels) {
-    for (let i = 0; i < RAYS_PER_CHANNEL; i++) {
+    for (let i = 0; i < rayCount; i++) {
       const offset =
-        scene.emitter.beamWidth * (i / (RAYS_PER_CHANNEL - 1) - 0.5); // [-w/2 .. +w/2]
+        rayCount === 1
+          ? 0
+          : scene.emitter.beamWidth * (i / (RAYS_PER_CHANNEL - 1) - 0.5); // [-w/2 .. +w/2]
       const start = offsetPerpendicular(scene.emitter.origin, scene.emitter.direction, offset);
       queue.push({
         origin: start,
