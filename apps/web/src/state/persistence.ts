@@ -48,6 +48,10 @@ export interface Settings {
   physicsOverlay: boolean;
   /** Large-text projector mode for classroom use. */
   largeText: boolean;
+  /** Reduced motion: freeze shimmer/pulse effects and camera easing. */
+  reducedMotion: boolean;
+  /** Color palette: "default" or the colorblind-safe "colorblind". */
+  palette: "default" | "colorblind";
   /** Audio: master volume 0..1. */
   masterVolume: number;
   /** Audio: ambience bus volume 0..1. */
@@ -62,6 +66,8 @@ export const DEFAULT_SETTINGS: Settings = {
   unlockAll: false,
   physicsOverlay: false,
   largeText: false,
+  reducedMotion: false,
+  palette: "default",
   masterVolume: 0.8,
   ambienceVolume: 0.5,
   effectsVolume: 0.9,
@@ -201,6 +207,8 @@ export function createPersistence(storage: StorageLike = createStorage()): Persi
           unlockAll: parsed.unlockAll === true,
           physicsOverlay: parsed.physicsOverlay === true,
           largeText: parsed.largeText === true,
+          reducedMotion: parsed.reducedMotion === true,
+          palette: parsed.palette === "colorblind" ? "colorblind" : "default",
           masterVolume: volume(parsed.masterVolume, DEFAULT_SETTINGS.masterVolume),
           ambienceVolume: volume(parsed.ambienceVolume, DEFAULT_SETTINGS.ambienceVolume),
           effectsVolume: volume(parsed.effectsVolume, DEFAULT_SETTINGS.effectsVolume),

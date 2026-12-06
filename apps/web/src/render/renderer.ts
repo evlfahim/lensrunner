@@ -9,6 +9,14 @@
  * Beam rendering uses additive blending (`globalCompositeOperation = "lighter"`)
  * with a wide dim glow pass plus a narrow bright core pass, so overlapping
  * channels genuinely add up toward white.
+ *
+ * Accessibility:
+ *  - `reducedMotion` freezes time-driven shimmer/pulse effects (the receiver
+ *    lock pulse and photon glow breathing) so motion-sensitive players see a
+ *    steady image.
+ *  - `palette` selects the color set; the colorblind palette additionally
+ *    draws per-channel shape markers (R = circle, G = triangle, B = square)
+ *    on beams and receiver keys so channels never rely on hue alone.
  */
 
 import type {
@@ -22,7 +30,7 @@ import type {
   SceneReceiver,
   Vec2,
 } from "@lensrunner/core";
-import { CHANNEL_COLORS, CHANNEL_CORE_COLORS, PALETTE } from "./palette.js";
+import { getPalette, type PaletteName, type PaletteSet } from "./palette.js";
 import { drawPhysicsOverlay } from "./physicsOverlay.js";
 import type { Camera } from "./camera.js";
 
@@ -41,25 +49,30 @@ export interface Frame {
   physicsOverlay?: boolean;
   /** Large-text projector mode (bigger overlay fonts/markers). */
   largeText?: boolean;
+  /** Reduced motion: freeze time-driven shimmer/pulse effects. */
+  reducedMotion?: boolean;
+  /** Color palette ("default" or "colorblind"). */
+  palette?: PaletteName;
 }
 
 /** Draw one full frame: background, grid, elements, beams, photon, HUD. */
 export function renderFrame(ctx: CanvasRenderingContext2D, frame: Frame): void {
   const { camera } = frame;
+  const palette = getPalette(frame.palette);
   ctx.save();
-  ctx.fillStyle = PALETTE.background;
+  ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, camera.width, camera.height);
 
-  drawGrid(ctx, frame);
-  drawBounds(ctx, frame);
+  drawGrid(ctx, frame, palette);
+  drawBounds(ctx, frame, palette);
 
   // World-space pass: elements + beams + photon share the camera transform.
   ctx.save();
   camera.apply(ctx);
-  drawElements(ctx, frame);
-  drawSelection(ctx, frame);
-  drawBeams(ctx, frame);
-  drawPhoton(ctx, frame);
+  drawElements(ctx, frame, palette);
+  drawSelection(ctx, frame, palette);
+  drawBeams(ctx, frame, palette);
+  drawPhoton(ctx, frame, palette);
   ctx.restore();
 
   // Physics overlay (screen space, on top of the world pass).
@@ -69,11 +82,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, frame: Frame): void {
       beams: frame.beams,
       camera: frame.camera,
       largeText: frame.largeText,
+      palette,
     });
   }
 
   // Screen-space pass: HUD.
-  drawHud(ctx, frame);
+  drawHud(ctx, frame, palette);
   ctx.restore();
 }
 
@@ -81,12 +95,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, frame: Frame): void {
 // Background
 // ---------------------------------------------------------------------------
 
-function drawGrid(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawGrid(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const { camera, scene } = frame;
   const bounds = frame.level.bounds ?? { width: 12, height: 8 };
   void scene;
 
-  ctx.strokeStyle = PALETTE.grid;
+  ctx.strokeStyle = palette.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
   // Vertical lines at integer world x.
@@ -108,10 +122,10 @@ function drawGrid(ctx: CanvasRenderingContext2D, frame: Frame): void {
   void bounds;
 }
 
-function drawBounds(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawBounds(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const { camera, level } = frame;
   const bounds = level.bounds ?? { width: 12, height: 8 };
-  ctx.strokeStyle = PALETTE.bounds;
+  ctx.strokeStyle = palette.bounds;
   ctx.lineWidth = 2;
   ctx.strokeRect(
     camera.px(0),
@@ -125,7 +139,7 @@ function drawBounds(ctx: CanvasRenderingContext2D, frame: Frame): void {
 // Elements
 // ---------------------------------------------------------------------------
 
-function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawElements(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const { scene, run } = frame;
 
   for (const surface of scene.surfaces) {
@@ -134,13 +148,13 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
     switch (surface.role) {
       case "mirror": {
         // Backing (thick, dim) + reflective face (thin, bright).
-        ctx.strokeStyle = PALETTE.mirrorBack;
+        ctx.strokeStyle = palette.mirrorBack;
         ctx.lineWidth = 0.14;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
-        ctx.strokeStyle = PALETTE.mirror;
+        ctx.strokeStyle = palette.mirror;
         ctx.lineWidth = 0.05;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -150,7 +164,7 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
       }
       case "slit":
       case "gate": {
-        ctx.strokeStyle = surface.role === "gate" ? PALETTE.gate : PALETTE.slit;
+        ctx.strokeStyle = surface.role === "gate" ? palette.gate : palette.slit;
         ctx.lineWidth = 0.1;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -159,7 +173,7 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
         break;
       }
       case "splitter": {
-        ctx.strokeStyle = PALETTE.splitter;
+        ctx.strokeStyle = palette.splitter;
         ctx.lineWidth = 0.08;
         ctx.setLineDash([0.12, 0.08]);
         ctx.beginPath();
@@ -170,7 +184,7 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
         break;
       }
       case "absorber": {
-        ctx.strokeStyle = PALETTE.absorber;
+        ctx.strokeStyle = palette.absorber;
         ctx.lineWidth = 0.16;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -184,28 +198,28 @@ function drawElements(ctx: CanvasRenderingContext2D, frame: Frame): void {
   }
 
   for (const lens of scene.lenses) {
-    drawLens(ctx, lens);
+    drawLens(ctx, lens, palette);
   }
 
   for (const prism of scene.prisms) {
-    drawPrism(ctx, prism);
+    drawPrism(ctx, prism, palette);
   }
 
   for (const receiver of scene.receivers) {
     const state = run.receivers[receiver.elementId];
-    drawReceiver(ctx, receiver, state?.locked ?? false, frame.time);
+    drawReceiver(ctx, receiver, state?.locked ?? false, frame.time, frame.reducedMotion ?? false, palette);
   }
 
-  drawEmitter(ctx, frame);
+  drawEmitter(ctx, frame, palette);
 }
 
-function drawSelection(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawSelection(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const id = frame.selectedId;
   if (!id) return;
   const el = frame.level.elements.find((e) => e.id === id);
   if (!el) return;
   ctx.save();
-  ctx.strokeStyle = PALETTE.hudText;
+  ctx.strokeStyle = palette.hudText;
   ctx.globalAlpha = 0.85;
   ctx.lineWidth = 0.03;
   ctx.setLineDash([0.12, 0.08]);
@@ -216,7 +230,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, frame: Frame): void {
   ctx.restore();
 }
 
-function drawEmitter(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawEmitter(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const { emitter } = frame.scene;
   const r = 0.22;
   ctx.save();
@@ -224,7 +238,7 @@ function drawEmitter(ctx: CanvasRenderingContext2D, frame: Frame): void {
   ctx.rotate(Math.atan2(emitter.direction.y, emitter.direction.x));
   // Body.
   ctx.fillStyle = "#232c4a";
-  ctx.strokeStyle = PALETTE.hudDim;
+  ctx.strokeStyle = palette.hudDim;
   ctx.lineWidth = 0.04;
   ctx.beginPath();
   ctx.moveTo(-r, -r * 0.8);
@@ -239,16 +253,16 @@ function drawEmitter(ctx: CanvasRenderingContext2D, frame: Frame): void {
   ctx.fillStyle =
     emitter.channels.length === 3
       ? "#ffffff"
-      : (CHANNEL_COLORS[emitter.channels[0] as Channel] ?? "#ffffff");
+      : (palette.channelColors[emitter.channels[0] as Channel] ?? "#ffffff");
   ctx.beginPath();
   ctx.arc(r * 0.55, 0, 0.07, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
 
-function drawLens(ctx: CanvasRenderingContext2D, lens: SceneLens): void {
+function drawLens(ctx: CanvasRenderingContext2D, lens: SceneLens, palette: PaletteSet): void {
   const convex = lens.focalLength > 0;
-  const color = convex ? PALETTE.lens : PALETTE.lensConcave;
+  const color = convex ? palette.lens : palette.lensConcave;
   const hw = lens.halfWidth;
   const a = {
     x: lens.center.x + lens.dir.x * hw,
@@ -281,7 +295,7 @@ function drawLens(ctx: CanvasRenderingContext2D, lens: SceneLens): void {
   ctx.stroke();
 }
 
-function drawPrism(ctx: CanvasRenderingContext2D, prism: ScenePrism): void {
+function drawPrism(ctx: CanvasRenderingContext2D, prism: ScenePrism, palette: PaletteSet): void {
   if (prism.surfaces.length === 0) return;
   ctx.beginPath();
   ctx.moveTo(prism.surfaces[0].a.x, prism.surfaces[0].a.y);
@@ -289,9 +303,9 @@ function drawPrism(ctx: CanvasRenderingContext2D, prism: ScenePrism): void {
     ctx.lineTo(surface.b.x, surface.b.y);
   }
   ctx.closePath();
-  ctx.fillStyle = PALETTE.prismFill;
+  ctx.fillStyle = palette.prismFill;
   ctx.fill();
-  ctx.strokeStyle = PALETTE.prism;
+  ctx.strokeStyle = palette.prism;
   ctx.lineWidth = 0.06;
   ctx.lineJoin = "round";
   ctx.stroke();
@@ -302,32 +316,28 @@ function drawReceiver(
   receiver: SceneReceiver,
   locked: boolean,
   time: number,
+  reducedMotion: boolean,
+  palette: PaletteSet,
 ): void {
   const { center, radius, channels } = receiver;
   // Capture ring.
-  ctx.strokeStyle = locked ? PALETTE.receiverLocked : PALETTE.receiverRing;
+  ctx.strokeStyle = locked ? palette.receiverLocked : palette.receiverRing;
   ctx.lineWidth = locked ? 0.08 : 0.05;
   ctx.beginPath();
   ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
   ctx.stroke();
-  // Channel key dots around the ring.
+  // Channel key dots around the ring (shape-marked when the palette asks).
   const dotR = 0.06;
   channels.forEach((ch, i) => {
     const angle = Math.PI / 2 + (i - (channels.length - 1) / 2) * 0.5;
-    ctx.fillStyle = CHANNEL_COLORS[ch];
-    ctx.beginPath();
-    ctx.arc(
-      center.x + Math.cos(angle) * (radius + 0.16),
-      center.y + Math.sin(angle) * (radius + 0.16),
-      dotR,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
+    const dx = center.x + Math.cos(angle) * (radius + 0.16);
+    const dy = center.y + Math.sin(angle) * (radius + 0.16);
+    ctx.fillStyle = palette.channelColors[ch];
+    drawChannelMarker(ctx, ch, dx, dy, dotR, palette);
   });
-  // Locked: pulsing inner glow.
+  // Locked: pulsing inner glow (steady when reduced motion is on).
   if (locked) {
-    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+    const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 6);
     ctx.fillStyle = `rgba(255, 224, 102, ${0.25 + 0.35 * pulse})`;
     ctx.beginPath();
     ctx.arc(center.x, center.y, radius * 0.55, 0, Math.PI * 2);
@@ -339,7 +349,7 @@ function drawReceiver(
 // Beams (additive glow)
 // ---------------------------------------------------------------------------
 
-function drawBeams(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawBeams(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const { beams, camera } = frame;
   if (beams.length === 0) return;
 
@@ -350,8 +360,8 @@ function drawBeams(ctx: CanvasRenderingContext2D, frame: Frame): void {
 
   for (const beam of beams) {
     if (beam.points.length < 2) continue;
-    const color = CHANNEL_COLORS[beam.channel];
-    const core = CHANNEL_CORE_COLORS[beam.channel];
+    const color = palette.channelColors[beam.channel];
+    const core = palette.channelCoreColors[beam.channel];
     const intensity = Math.min(1, Math.max(0, beam.intensity));
     if (intensity <= 0) continue;
 
@@ -374,6 +384,24 @@ function drawBeams(ctx: CanvasRenderingContext2D, frame: Frame): void {
     ctx.globalAlpha = 0.9 * intensity;
     ctx.lineWidth = 0.03;
     strokePolyline(ctx, beam.points);
+
+    // Colorblind-safe shape markers along the beam (one per segment midpoint).
+    if (palette.channelMarkers) {
+      ctx.globalAlpha = 0.9 * intensity;
+      ctx.fillStyle = core;
+      for (let i = 1; i < beam.points.length; i++) {
+        const a = beam.points[i - 1];
+        const b = beam.points[i];
+        drawChannelMarker(
+          ctx,
+          beam.channel,
+          (a.x + b.x) / 2,
+          (a.y + b.y) / 2,
+          0.05,
+          palette,
+        );
+      }
+    }
   }
 
   ctx.restore();
@@ -386,6 +414,37 @@ function strokePolyline(ctx: CanvasRenderingContext2D, points: readonly Vec2[]):
     ctx.lineTo(points[i].x, points[i].y);
   }
   ctx.stroke();
+}
+
+/**
+ * Draw a channel's shape marker: R = circle, G = triangle, B = square.
+ * Used by the colorblind palette so channels never rely on hue alone.
+ */
+export function drawChannelMarker(
+  ctx: CanvasRenderingContext2D,
+  channel: Channel,
+  x: number,
+  y: number,
+  r: number,
+  palette: PaletteSet,
+): void {
+  if (!palette.channelMarkers) return;
+  ctx.beginPath();
+  switch (channel) {
+    case "R":
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      break;
+    case "G":
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r * 0.9, y + r * 0.7);
+      ctx.lineTo(x - r * 0.9, y + r * 0.7);
+      ctx.closePath();
+      break;
+    case "B":
+      ctx.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7);
+      break;
+  }
+  ctx.fill();
 }
 
 function beamOnScreen(beam: Beam, camera: Camera): boolean {
@@ -410,12 +469,16 @@ function beamOnScreen(beam: Beam, camera: Camera): boolean {
 // Photon
 // ---------------------------------------------------------------------------
 
-function drawPhoton(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawPhoton(
+  ctx: CanvasRenderingContext2D,
+  frame: Frame,
+  palette: PaletteSet,
+): void {
   const photon = frame.run.photon;
   if (!photon) return;
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  // Outer glow.
+  // Outer glow (steady when reduced motion is on).
   const glow = ctx.createRadialGradient(photon.x, photon.y, 0, photon.x, photon.y, 0.35);
   glow.addColorStop(0, "rgba(159, 208, 255, 0.8)");
   glow.addColorStop(1, "rgba(159, 208, 255, 0)");
@@ -424,7 +487,7 @@ function drawPhoton(ctx: CanvasRenderingContext2D, frame: Frame): void {
   ctx.arc(photon.x, photon.y, 0.35, 0, Math.PI * 2);
   ctx.fill();
   // Core.
-  ctx.fillStyle = PALETTE.photon;
+  ctx.fillStyle = palette.photon;
   ctx.beginPath();
   ctx.arc(photon.x, photon.y, 0.07, 0, Math.PI * 2);
   ctx.fill();
@@ -435,7 +498,7 @@ function drawPhoton(ctx: CanvasRenderingContext2D, frame: Frame): void {
 // HUD (screen space)
 // ---------------------------------------------------------------------------
 
-function drawHud(ctx: CanvasRenderingContext2D, frame: Frame): void {
+function drawHud(ctx: CanvasRenderingContext2D, frame: Frame, palette: PaletteSet): void {
   const { level, run, camera } = frame;
   const pad = 12;
   const lineH = 18;
@@ -453,13 +516,13 @@ function drawHud(ctx: CanvasRenderingContext2D, frame: Frame): void {
   ];
   const panelW = 260;
   const panelH = pad * 2 + lines.length * lineH;
-  ctx.fillStyle = PALETTE.hudPanel;
+  ctx.fillStyle = palette.hudPanel;
   ctx.fillRect(pad, pad, panelW, panelH);
-  ctx.strokeStyle = PALETTE.bounds;
+  ctx.strokeStyle = palette.bounds;
   ctx.lineWidth = 1;
   ctx.strokeRect(pad + 0.5, pad + 0.5, panelW - 1, panelH - 1);
 
-  ctx.fillStyle = PALETTE.hudText;
+  ctx.fillStyle = palette.hudText;
   lines.forEach((line, i) => {
     ctx.fillText(line, pad + 10, pad + 8 + i * lineH);
   });
@@ -467,7 +530,7 @@ function drawHud(ctx: CanvasRenderingContext2D, frame: Frame): void {
   // Receiver lock tally, bottom-left.
   const ids = Object.keys(run.receivers);
   const locked = ids.filter((id) => run.receivers[id].locked).length;
-  ctx.fillStyle = PALETTE.hudDim;
+  ctx.fillStyle = palette.hudDim;
   ctx.fillText(`receivers ${locked}/${ids.length}`, pad, camera.height - pad - lineH);
 
   // Charge bar, bottom-right.
@@ -475,9 +538,9 @@ function drawHud(ctx: CanvasRenderingContext2D, frame: Frame): void {
   const barH = 8;
   const bx = camera.width - pad - barW;
   const by = camera.height - pad - barH;
-  ctx.strokeStyle = PALETTE.bounds;
+  ctx.strokeStyle = palette.bounds;
   ctx.strokeRect(bx + 0.5, by + 0.5, barW, barH);
-  ctx.fillStyle = PALETTE.charge;
+  ctx.fillStyle = palette.charge;
   ctx.fillRect(bx + 1, by + 1, (barW - 2) * run.charge, barH - 2);
   ctx.restore();
 }

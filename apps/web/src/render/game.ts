@@ -35,6 +35,7 @@ import {
 } from "@lensrunner/core";
 import type { RunEvent } from "@lensrunner/core";
 import { Camera } from "./camera.js";
+import type { PaletteName } from "./palette.js";
 
 /**
  * Run events the game surfaces to its host: the simulation's own events plus
@@ -55,12 +56,22 @@ export interface GameOptions {
   fixedDt?: number;
   /** Max simulation steps per frame (spiral-of-death guard). Default 5. */
   maxSubSteps?: number;
+  /**
+   * Ray-budget cap: max traced beams rendered per frame. Beams beyond this
+   * are dropped from the render list (the simulation still sees all of them).
+   * Default 256.
+   */
+  maxRenderBeams?: number;
   /** Camera smoothing time constant in seconds. Default 0.12. */
   cameraSmoothing?: number;
   /** Draw the physics overlay every frame (teacher mode). */
   physicsOverlay?: boolean;
   /** Large-text projector mode (bigger overlay fonts/markers). */
   largeText?: boolean;
+  /** Reduced motion: freeze time-driven shimmer/pulse effects. */
+  reducedMotion?: boolean;
+  /** Color palette ("default" or "colorblind"). */
+  palette?: PaletteName;
   /**
    * Called for every run event the simulation emits (focusCharged,
    * receiverLocked, photonDied, runEnd) plus synthesized `tir` events when
@@ -105,6 +116,10 @@ export interface Game {
   setPhysicsOverlay(enabled: boolean): void;
   /** Toggle large-text projector mode. */
   setLargeText(enabled: boolean): void;
+  /** Toggle reduced motion (freezes shimmer/pulse effects). */
+  setReducedMotion(enabled: boolean): void;
+  /** Select the color palette ("default" or "colorblind"). */
+  setPalette(name: PaletteName): void;
   /**
    * Add a new element. When `record` is true the add is undoable.
    * Returns false when the id is already taken.
@@ -128,6 +143,12 @@ export interface Game {
    * previous frame; the benchmark passes a fixed 1/60.
    */
   frame(dt: number): void;
+  /**
+   * Cap on traced beams per frame (ray-budget cap): beams beyond this are
+   * dropped from the render list so a pathological scene can never blow the
+   * frame budget. The simulation still sees every beam. Default 256.
+   */
+  readonly maxRenderBeams: number;
 }
 
 function cloneElements(elements: readonly ElementData[]): ElementData[] {
@@ -186,6 +207,7 @@ export function createGame(
   const level = parseLevelFile(levelDoc);
   const fixedDt = opts.fixedDt ?? 1 / 60;
   const maxSubSteps = opts.maxSubSteps ?? 5;
+  const maxRenderBeams = opts.maxRenderBeams ?? 256;
   const scale = opts.scale ?? 48;
 
   let scene = buildScene(level);
@@ -214,6 +236,8 @@ export function createGame(
   let selectedId: string | null = null;
   let physicsOverlay = opts.physicsOverlay ?? false;
   let largeText = opts.largeText ?? false;
+  let reducedMotion = opts.reducedMotion ?? false;
+  let palette: PaletteName = opts.palette ?? "default";
 
   // --- Run-event plumbing: forward simulation events + synthesized TIR. ---
   const onRunEvent = opts.onRunEvent;
@@ -409,6 +433,12 @@ export function createGame(
     setLargeText(enabled) {
       largeText = enabled;
     },
+    setReducedMotion(enabled) {
+      reducedMotion = enabled;
+    },
+    setPalette(name) {
+      palette = name;
+    },
     addElement(element, recordEditFlag = true) {
       if (findElement(element.id)) return false;
       const data = cloneElements([element])[0];
@@ -494,19 +524,23 @@ export function createGame(
         camera.follow(photon.x, photon.y, dt);
       }
 
-      // --- 4. Render. ---
+      // --- 4. Render (ray-budget cap: only the first `maxRenderBeams`
+      // beams are drawn; the simulation still sees every beam). ---
       renderFrame(ctx, {
         level,
         scene,
-        beams: run.beams,
+        beams: run.beams.length > maxRenderBeams ? run.beams.slice(0, maxRenderBeams) : run.beams,
         run: run.state,
         camera,
         time: simTime,
         selectedId,
         physicsOverlay,
         largeText,
+        reducedMotion,
+        palette,
       });
     },
+    maxRenderBeams,
   };
 
   return game;

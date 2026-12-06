@@ -101,6 +101,10 @@ export interface GameMachine {
   setPhysicsOverlay(value: boolean): void;
   /** Toggle the large-text projector setting (persisted). */
   setLargeText(value: boolean): void;
+  /** Toggle the reduced-motion setting (persisted). */
+  setReducedMotion(value: boolean): void;
+  /** Select the color palette (persisted). */
+  setPalette(value: "default" | "colorblind"): void;
   /** Set the master audio volume (persisted, clamped 0..1). */
   setMasterVolume(value: number): void;
   /** Set the ambience audio volume (persisted, clamped 0..1). */
@@ -256,6 +260,12 @@ export function createGameMachine(opts: GameMachineOptions): GameMachine {
     },
     setLargeText(value) {
       persistence.saveSettings({ ...persistence.loadSettings(), largeText: value });
+    },
+    setReducedMotion(value) {
+      persistence.saveSettings({ ...persistence.loadSettings(), reducedMotion: value });
+    },
+    setPalette(value) {
+      persistence.saveSettings({ ...persistence.loadSettings(), palette: value });
     },
     setMasterVolume(value) {
       const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;

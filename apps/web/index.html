@@ -109,6 +109,21 @@
         outline: 2px solid #9fd0ff;
         outline-offset: 1px;
       }
+      /* Visible focus for every interactive control (keyboard users). */
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      canvas:focus-visible {
+        outline: 2px solid #9fd0ff;
+        outline-offset: 2px;
+      }
+      /* Reduced motion: no CSS transitions/animations anywhere. */
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
       .overlay-btn:disabled {
         opacity: 0.45;
         cursor: not-allowed;
@@ -219,7 +234,14 @@
     <div id="app">
       <h1>LENSRUNNER</h1>
       <section id="overlay" aria-label="Game menus"></section>
-      <canvas id="bench" width="960" height="540" aria-label="LensRunner optical bench"></canvas>
+      <canvas
+        id="bench"
+        width="960"
+        height="540"
+        tabindex="0"
+        role="application"
+        aria-label="LensRunner optical bench. Drag optics with the pointer; arrow keys nudge, Q and E rotate the selected optic."
+      ></canvas>
       <div id="inventory" class="toolbar" aria-label="Optics inventory"></div>
       <div id="touch-controls" class="toolbar" aria-label="Touch controls"></div>
       <p id="status" role="status" aria-live="polite">Booting optics engine…</p>

@@ -68,6 +68,8 @@ export function createOverlay(opts: OverlayOptions): Overlay {
   let lastUnlockAll: boolean | null = null;
   let lastOverlay: boolean | null = null;
   let lastLarge: boolean | null = null;
+  let lastReducedMotion: boolean | null = null;
+  let lastPalette: string | null = null;
   let lastMuted: boolean | null = null;
 
   function hideGameUi(): void {
@@ -131,11 +133,13 @@ export function createOverlay(opts: OverlayOptions): Overlay {
       unlocked: settings.unlockAll,
       overlay: settings.physicsOverlay,
       large: settings.largeText,
+      reducedMotion: settings.reducedMotion,
+      colorblind: settings.palette === "colorblind",
       muted: settings.muted,
     };
     /** Build a checkbox toggle row; `apply` receives the new checked state. */
     const makeToggle = (
-      key: "unlocked" | "overlay" | "large" | "muted",
+      key: "unlocked" | "overlay" | "large" | "reducedMotion" | "colorblind" | "muted",
       label: string,
       aria: string,
       apply: (checked: boolean) => void,
@@ -215,6 +219,22 @@ export function createOverlay(opts: OverlayOptions): Overlay {
         "Large text (projector)",
         "Larger overlay text for classroom projectors",
         (checked) => machine.setLargeText(checked),
+      ),
+    );
+    section.appendChild(
+      makeToggle(
+        "reducedMotion",
+        "Reduced motion",
+        "Freeze shimmer and pulse effects for motion sensitivity",
+        (checked) => machine.setReducedMotion(checked),
+      ),
+    );
+    section.appendChild(
+      makeToggle(
+        "colorblind",
+        "Colorblind-safe palette",
+        "Use a colorblind-safe palette with shape markers on beams",
+        (checked) => machine.setPalette(checked ? "colorblind" : "default"),
       ),
     );
     section.appendChild(
@@ -405,7 +425,14 @@ export function createOverlay(opts: OverlayOptions): Overlay {
 
   function refresh(): void {
     const { screen } = machine.state;
-    const { unlockAll, physicsOverlay, largeText, muted } = machine.state.settings;
+    const {
+      unlockAll,
+      physicsOverlay,
+      largeText,
+      reducedMotion,
+      palette,
+      muted,
+    } = machine.state.settings;
     // Only rebuild when the screen or a toggle setting changed
     // (cheap no-op refreshes otherwise).
     if (
@@ -413,6 +440,8 @@ export function createOverlay(opts: OverlayOptions): Overlay {
       unlockAll === lastUnlockAll &&
       physicsOverlay === lastOverlay &&
       largeText === lastLarge &&
+      reducedMotion === lastReducedMotion &&
+      palette === lastPalette &&
       muted === lastMuted
     ) {
       return;
@@ -421,6 +450,8 @@ export function createOverlay(opts: OverlayOptions): Overlay {
     lastUnlockAll = unlockAll;
     lastOverlay = physicsOverlay;
     lastLarge = largeText;
+    lastReducedMotion = reducedMotion;
+    lastPalette = palette;
     lastMuted = muted;
 
     nodes.root.innerHTML = "";

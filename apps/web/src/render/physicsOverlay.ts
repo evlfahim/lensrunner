@@ -12,7 +12,8 @@
 
 import { CHANNELS, channelIndexOf, type Beam, type Channel, type Vec2 } from "@lensrunner/core";
 import type { Camera } from "./camera.js";
-import { CHANNEL_COLORS, PALETTE } from "./palette.js";
+import { DEFAULT_PALETTE, type PaletteSet } from "./palette.js";
+import { drawChannelMarker } from "./renderer.js";
 
 /** What the overlay needs to draw one frame. */
 export interface PhysicsOverlayFrame {
@@ -21,6 +22,8 @@ export interface PhysicsOverlayFrame {
   camera: Camera;
   /** Large-text projector mode: bigger fonts and markers. */
   largeText?: boolean | undefined;
+  /** Color set matching the main render pass (defaults to the default palette). */
+  palette?: PaletteSet;
 }
 
 /** Arrow length in pixels for ray direction vectors. */
@@ -34,6 +37,7 @@ export function drawPhysicsOverlay(
   frame: PhysicsOverlayFrame,
 ): void {
   const { camera, beams, scene } = frame;
+  const palette = frame.palette ?? DEFAULT_PALETTE;
   const fontPx = frame.largeText ? 18 : 12;
   const arrowPx = frame.largeText ? ARROW_PX * 1.5 : ARROW_PX;
   const focalPx = frame.largeText ? FOCAL_PX * 1.5 : FOCAL_PX;
@@ -45,26 +49,26 @@ export function drawPhysicsOverlay(
   // --- Ray direction vectors: one arrow per beam segment midpoint. ---
   for (const beam of beams) {
     if (beam.intensity <= 0) continue;
-    drawRayVectors(ctx, beam, camera, arrowPx);
+    drawRayVectors(ctx, beam, camera, arrowPx, palette);
   }
 
   // --- Focal points for every lens (both sides of the lens plane). ---
   for (const lens of scene.lenses) {
-    drawFocalPoints(ctx, lens, camera, focalPx, fontPx);
+    drawFocalPoints(ctx, lens, camera, focalPx, fontPx, palette);
   }
 
   // --- Per-channel index of refraction for every prism. ---
   for (const prism of scene.prisms) {
-    drawPrismIndices(ctx, prism, camera, fontPx);
+    drawPrismIndices(ctx, prism, camera, fontPx, palette);
   }
 
   // --- Intensity readouts at beam ends. ---
   for (const beam of beams) {
-    drawIntensityReadout(ctx, beam, camera, fontPx);
+    drawIntensityReadout(ctx, beam, camera, fontPx, palette);
   }
 
   // --- Legend: per-channel n at the reference wavelength. ---
-  drawLegend(ctx, camera, fontPx);
+  drawLegend(ctx, camera, fontPx, palette);
 
   ctx.restore();
 }
@@ -78,8 +82,9 @@ function drawRayVectors(
   beam: Beam,
   camera: Camera,
   arrowPx: number,
+  palette: PaletteSet,
 ): void {
-  const color = CHANNEL_COLORS[beam.channel];
+  const color = palette.channelColors[beam.channel];
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.lineWidth = 1.5;
@@ -98,6 +103,8 @@ function drawRayVectors(
     const dx = dir.x;
     const dy = -dir.y;
     drawArrow(ctx, mx, my, dx, dy, arrowPx);
+    // Colorblind-safe shape marker at the midpoint (hue-independent cue).
+    drawChannelMarker(ctx, beam.channel, mx, my, arrowPx * 0.35, palette);
   }
   ctx.globalAlpha = 1;
 }
@@ -139,6 +146,7 @@ function drawFocalPoints(
   camera: Camera,
   focalPx: number,
   fontPx: number,
+  palette: PaletteSet,
 ): void {
   // Focal points sit at center ± axis * |f| along the optical axis.
   const f = Math.abs(lens.focalLength);
@@ -149,8 +157,8 @@ function drawFocalPoints(
       label: "F'",
     },
   ];
-  ctx.strokeStyle = PALETTE.charge;
-  ctx.fillStyle = PALETTE.charge;
+  ctx.strokeStyle = palette.charge;
+  ctx.fillStyle = palette.charge;
   ctx.lineWidth = 1.5;
   ctx.font = `${fontPx}px system-ui, sans-serif`;
   for (const { pos, label } of points) {
@@ -185,6 +193,7 @@ function drawPrismIndices(
   prism: import("@lensrunner/core").ScenePrism,
   camera: Camera,
   fontPx: number,
+  palette: PaletteSet,
 ): void {
   const centroid = prismCentroid(prism);
   if (!centroid) return;
@@ -196,7 +205,7 @@ function drawPrismIndices(
   const baseX = camera.px(centroid.x) + 10;
   const baseY = camera.py(centroid.y);
   lines.forEach((line, i) => {
-    ctx.fillStyle = CHANNEL_COLORS[line.ch];
+    ctx.fillStyle = palette.channelColors[line.ch];
     ctx.fillText(`${line.ch}: n=${line.n.toFixed(4)}`, baseX, baseY + i * (fontPx + 2));
   });
 }
@@ -223,13 +232,14 @@ function drawIntensityReadout(
   beam: Beam,
   camera: Camera,
   fontPx: number,
+  palette: PaletteSet,
 ): void {
   if (beam.points.length < 2) return;
   const end = beam.points[beam.points.length - 1];
   const px = camera.px(end.x);
   const py = camera.py(end.y);
   ctx.font = `${fontPx}px system-ui, sans-serif`;
-  ctx.fillStyle = CHANNEL_COLORS[beam.channel];
+  ctx.fillStyle = palette.channelColors[beam.channel];
   ctx.globalAlpha = 0.85;
   ctx.fillText(`I=${beam.intensity.toFixed(2)}`, px + 6, py - 8);
   ctx.globalAlpha = 1;
@@ -239,19 +249,24 @@ function drawIntensityReadout(
 // Legend
 // ---------------------------------------------------------------------------
 
-function drawLegend(ctx: CanvasRenderingContext2D, camera: Camera, fontPx: number): void {
+function drawLegend(
+  ctx: CanvasRenderingContext2D,
+  camera: Camera,
+  fontPx: number,
+  palette: PaletteSet,
+): void {
   ctx.font = `${fontPx}px system-ui, sans-serif`;
   const x = camera.width - 190;
   const y = 14;
-  ctx.fillStyle = PALETTE.hudPanel;
+  ctx.fillStyle = palette.hudPanel;
   ctx.fillRect(x - 8, y - 6, 186, fontPx * 4 + 14);
-  ctx.strokeStyle = PALETTE.bounds;
+  ctx.strokeStyle = palette.bounds;
   ctx.lineWidth = 1;
   ctx.strokeRect(x - 7.5, y - 5.5, 185, fontPx * 4 + 13);
-  ctx.fillStyle = PALETTE.hudText;
+  ctx.fillStyle = palette.hudText;
   ctx.fillText("physics overlay (F)", x, y + fontPx * 0.5);
   CHANNELS.forEach((ch, i) => {
-    ctx.fillStyle = CHANNEL_COLORS[ch];
+    ctx.fillStyle = palette.channelColors[ch];
     ctx.fillText(`${ch}  λ=${channelWavelength(ch).toFixed(3)}µm`, x, y + (i + 1.5) * fontPx + 4);
   });
 }

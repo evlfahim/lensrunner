@@ -24,9 +24,11 @@ import {
   createPersistence,
   createStorage,
   createRunMonitor,
+  createRunStatusAnnouncer,
   type GameMachine,
   type Overlay,
   type RunMonitor,
+  type RunStatusAnnouncer,
 } from "./state/index.js";
 
 /**
@@ -52,6 +54,7 @@ interface LiveRun {
   game: Game;
   input: InputController;
   monitor: RunMonitor;
+  announcer: RunStatusAnnouncer;
   detachDom: () => void;
 }
 
@@ -214,6 +217,8 @@ function boot(): void {
       scale: SCALE,
       physicsOverlay: machine.state.settings.physicsOverlay,
       largeText: machine.state.settings.largeText,
+      reducedMotion: machine.state.settings.reducedMotion,
+      palette: machine.state.settings.palette,
       onRunEvent(event) {
         const cue = cueForEvent(event);
         if (cue) audio.playCue(cue);
@@ -233,7 +238,13 @@ function boot(): void {
       },
     });
     monitor.arm(level.elements.length);
-    live = { game, input, monitor, detachDom };
+    const announcer = createRunStatusAnnouncer({
+      announce: (text) => {
+        if (status) status.textContent = text;
+      },
+      levelName: level.name,
+    });
+    live = { game, input, monitor, announcer, detachDom };
   }
 
   /** Tear down the live run (input listeners + game). */
@@ -307,6 +318,22 @@ function boot(): void {
       overlay.refresh();
       return;
     }
+    if (key === "r") {
+      // Reduced-motion toggle, persisted (freezes shimmer/pulse effects).
+      const next = !machine.state.settings.reducedMotion;
+      machine.setReducedMotion(next);
+      if (live) live.game.setReducedMotion(next);
+      overlay.refresh();
+      return;
+    }
+    if (key === "c") {
+      // Colorblind-safe palette toggle, persisted.
+      const next = machine.state.settings.palette === "colorblind" ? "default" : "colorblind";
+      machine.setPalette(next);
+      if (live) live.game.setPalette(next);
+      overlay.refresh();
+      return;
+    }
     if (key !== "escape" && key !== "p") return;
     if (machine.state.screen === "running") {
       machine.pause();
@@ -325,13 +352,14 @@ function boot(): void {
     if (live && machine.state.screen === "running") {
       live.game.frame(dt);
       live.monitor.poll();
+      live.announcer.poll(live.game.state);
     }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 
   if (status) {
-    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause, F physics overlay, M mute.`;
+    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause, F physics overlay, M mute, R reduced motion, C colorblind palette.`;
   }
 
   overlay.refresh();
