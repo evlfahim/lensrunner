@@ -97,6 +97,8 @@ const EXPECTED_EXPORTS = [
   "offsetPerpendicular",
   // tracer/trace.ts
   "trace",
+  // run/simulate.ts
+  "createRun",
 ] as const;
 
 describe("public exports", () => {

@@ -14,6 +14,7 @@ export * from "./elements/schema.js";
 export * from "./tracer/channels.js";
 export * from "./tracer/scene.js";
 export * from "./tracer/trace.js";
+export * from "./run/simulate.js";
 
 /** A minimal deterministic PRNG (mulberry32) used by future run simulation. */
 export function createRng(seed: number): () => number {
