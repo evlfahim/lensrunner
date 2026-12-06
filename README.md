@@ -28,6 +28,16 @@ apps/web        @lensrunner/web  — Canvas 2D renderer, input and game states (
 
 ## Status
 
-Step 1 of the plan: workspace scaffolded with a passing smoke test. The core engine
-(`packages/core/src/index.ts`) currently exposes a deterministic PRNG; the ray tracer,
-run simulation and renderer land in later steps.
+Step 2 of the plan: pure 2D math and ray primitives implemented in `packages/core`:
+
+- `src/math/vec2.ts` — Vec2 ops (add/sub/scale/dot/cross/length/normalize/rotate/perp/lerp/equals)
+- `src/math/scalar.ts` — clamp/clamp01/lerp/inverseLerp/remap/snap/angle wrapping
+- `src/math/ray.ts` — Ray & Segment primitives, ray–segment / segment–segment / ray–line
+  intersection (discriminated-union results, no exceptions in the hot path), closest-point-on-
+  segment, Fresnel-style `reflect`, Snell `refract` with total-internal-reflection detection,
+  and `criticalAngle`
+
+Covered by 41 unit tests including edge cases (parallel/degenerate segments, behind-the-ray
+misses, endpoint hits, grazing incidence at the critical angle, dense→rare vs rare→dense
+refraction). The deterministic PRNG from step 1 remains exported. The ray tracer, run
+simulation and renderer land in later steps.
