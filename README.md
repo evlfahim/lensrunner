@@ -57,7 +57,7 @@ The web app is a fully static build with relative asset paths (`base: "./"` in `
 1. Push the repo to GitHub.
 2. Build: `npm run build` — the site lands in `apps/web/dist`.
 3. Either:
-   - **GitHub Actions:** add a deploy workflow that runs `npm ci && npm run build`, then uploads `apps/web/dist` with `actions/upload-pages-artifact` and publishes with `actions/deploy-pages` (Settings → Pages → Source: GitHub Actions).
+   - **GitHub Actions (shipped):** `.github/workflows/ci.yml` runs `npm ci`, type-check, lint, format check, the full test suite (including the solvability harness), and the build on every push and pull request; on pushes to `main` it uploads `apps/web/dist` with `actions/upload-pages-artifact` and publishes with `actions/deploy-pages`. One-time setup: Settings → Pages → Source: **GitHub Actions**.
    - **gh-pages branch:** `npx gh-pages -d apps/web/dist` and set Settings → Pages → Source to that branch.
 4. Open `https://<user>.github.io/<repo>/`. No server, no keys, no backend.
 
