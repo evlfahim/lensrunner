@@ -1,0 +1,213 @@
+import { describe, expect, it, vi } from "vitest";
+import { LEVEL_FILES, parseLevelFile, type LevelFile } from "@lensrunner/core";
+import { createPersistence, createMemoryStorage } from "../src/state/persistence.js";
+import { createGameMachine } from "../src/state/machine.js";
+import { createOverlay } from "../src/state/overlay.js";
+
+const levels: LevelFile[] = LEVEL_FILES.map((doc) => parseLevelFile(doc));
+
+/**
+ * Minimal DOM stubs: the overlay only uses createElement, appendChild,
+ * innerHTML, hidden, style, textContent, addEventListener and disabled.
+ */
+function makeElement(tag = "div"): HTMLElement {
+  const listeners = new Map<string, Array<() => void>>();
+  const el = {
+    tagName: tag.toUpperCase(),
+    children: [] as HTMLElement[],
+    style: {} as Record<string, string>,
+    hidden: false,
+    disabled: false,
+    checked: false,
+    type: "",
+    className: "",
+    textContent: "",
+    innerHTML: "",
+    appendChild(child: HTMLElement) {
+      el.children.push(child);
+      return child;
+    },
+    addEventListener(kind: string, fn: () => void) {
+      const list = listeners.get(kind) ?? [];
+      list.push(fn);
+      listeners.set(kind, list);
+    },
+    setAttribute(_name: string, _value: string) {
+      // no-op in the stub
+    },
+    click() {
+      for (const fn of listeners.get("click") ?? []) fn();
+    },
+    change() {
+      for (const fn of listeners.get("change") ?? []) fn();
+    },
+  };
+  return el as unknown as HTMLElement;
+}
+
+/** Install a minimal `document` global for the overlay tests. */
+function installDocumentStub(): void {
+  const doc = {
+    createElement: (tag: string) => makeElement(tag),
+    createTextNode: (text: string) => {
+      const node = {
+        tagName: "#text",
+        textContent: text,
+        children: [] as HTMLElement[],
+        appendChild(child: HTMLElement) {
+          node.children.push(child);
+          return child;
+        },
+      };
+      return node as unknown as Text;
+    },
+  };
+  vi.stubGlobal("document", doc);
+}
+
+function boot() {
+  const storage = createMemoryStorage();
+  const persistence = createPersistence(storage);
+  const machine = createGameMachine({ levels, persistence });
+  const nodes = {
+    root: makeElement("section"),
+    canvas: makeElement("canvas"),
+    toolbar: makeElement("div"),
+    touchBar: makeElement("div"),
+    status: makeElement("p"),
+  };
+  const entered: string[] = [];
+  const overlay = createOverlay({
+    nodes,
+    machine,
+    levels,
+    onEnterRun: (level) => entered.push(level.id),
+  });
+  overlay.refresh();
+  return { machine, nodes, overlay, entered, persistence };
+}
+
+/** Find the first button whose label contains `text` (depth-first). */
+function findButton(root: HTMLElement, text: string): HTMLButtonElement | undefined {
+  for (const child of root.children) {
+    if (child.tagName === "BUTTON" && child.textContent.includes(text)) return child;
+    const found = findButton(child, text);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Find the first element (any tag) whose text contains `text` (depth-first). */
+function findText(root: HTMLElement, text: string): HTMLElement | undefined {
+  if (root.textContent.includes(text)) return root;
+  for (const child of root.children) {
+    const found = findText(child, text);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+describe("overlay screens", () => {
+  installDocumentStub();
+
+  it("shows the title screen first and hides the game UI", () => {
+    const { nodes, overlay } = boot();
+    expect(nodes.root.hidden).toBe(false);
+    expect(nodes.canvas.style.display).toBe("none");
+    expect(findButton(nodes.root, "Start")).toBeDefined();
+    overlay.refresh(); // no-op when the screen did not change
+  });
+
+  it("Start → level select with locked levels disabled", () => {
+    const { nodes, machine, overlay } = boot();
+    findButton(nodes.root, "Start")!.click();
+    expect(machine.state.screen).toBe("levelSelect");
+    const playFirst = findButton(nodes.root, levels[0].name);
+    const playSecond = findButton(nodes.root, levels[1].name);
+    expect(playFirst).toBeDefined();
+    expect(playFirst!.disabled).toBe(false);
+    expect(playSecond!.disabled).toBe(true); // locked
+  });
+
+  it("playing a level hides the overlay and shows the game UI", () => {
+    const { nodes, machine, overlay, entered } = boot();
+    findButton(nodes.root, "Start")!.click();
+    findButton(nodes.root, levels[0].name)!.click();
+    expect(machine.state.screen).toBe("running");
+    expect(nodes.root.hidden).toBe(true);
+    expect(nodes.canvas.style.display).toBe("");
+    expect(entered).toEqual([levels[0].id]);
+  });
+
+  it("pause screen offers resume and quit", () => {
+    const { nodes, machine, overlay } = boot();
+    findButton(nodes.root, "Start")!.click();
+    findButton(nodes.root, levels[0].name)!.click();
+    machine.pause();
+    overlay.refresh();
+    expect(nodes.root.hidden).toBe(false);
+    expect(findButton(nodes.root, "Resume")).toBeDefined();
+    findButton(nodes.root, "Resume")!.click();
+    expect(machine.state.screen).toBe("running");
+    expect(nodes.root.hidden).toBe(true);
+  });
+
+  it("unlock-all toggle unlocks every level", () => {
+    const { nodes, machine, overlay } = boot();
+    findButton(nodes.root, "Start")!.click();
+    // The toggle is the last child of the panel (a label with the checkbox).
+    const panel = nodes.root.children[0];
+    const toggle = panel.children[panel.children.length - 1];
+    const input = toggle.children[0] as unknown as {
+      checked: boolean;
+      change(): void;
+      tagName: string;
+      children: HTMLElement[];
+    };
+    expect(input.tagName).toBe("INPUT");
+    input.checked = true;
+    input.change();
+    expect(machine.state.settings.unlockAll).toBe(true);
+    expect(machine.isUnlocked(levels[levels.length - 1].id)).toBe(true);
+    overlay.refresh();
+    const last = findButton(nodes.root, levels[levels.length - 1].name);
+    expect(last!.disabled).toBe(false);
+  });
+
+  it("results screen shows stars and criteria after a win", () => {
+    const { nodes, machine, overlay } = boot();
+    findButton(nodes.root, "Start")!.click();
+    findButton(nodes.root, levels[0].name)!.click();
+    machine.finishRun({
+      levelId: levels[0].id,
+      won: true,
+      score: {
+        stars: 2,
+        score: 1200,
+        time: 12,
+        criteria: { won: true, underPar: true, cleanBeam: false },
+      },
+      time: 12,
+    });
+    overlay.refresh();
+    expect(nodes.root.hidden).toBe(false);
+    expect(findText(nodes.root, "Level complete!")).toBeDefined();
+    expect(findButton(nodes.root, "Next level")).toBeDefined();
+    expect(findButton(nodes.root, "Retry")).toBeDefined();
+    expect(nodes.status!.textContent).toContain("2 stars");
+  });
+
+  it("finale screen appears after the campaign and returns to title", () => {
+    const { nodes, machine, overlay, persistence } = boot();
+    for (const level of levels) {
+      persistence.recordRun(level.id, { stars: 3, score: 100, time: 5 });
+    }
+    machine.start();
+    overlay.refresh();
+    expect(machine.state.screen).toBe("finale");
+    expect(findText(nodes.root, "Campaign complete")).toBeDefined();
+    expect(nodes.status!.textContent).toContain("18"); // 6 levels × 3 stars
+    findButton(nodes.root, "Back to title")!.click();
+    expect(machine.state.screen).toBe("title");
+  });
+});

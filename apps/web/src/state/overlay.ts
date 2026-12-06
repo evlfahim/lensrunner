@@ -1,0 +1,316 @@
+/**
+ * DOM overlay screens for the game-state machine: title, level select,
+ * pause, results and the campaign finale.
+ *
+ * The overlay is a thin view: it renders buttons for the machine's legal
+ * transitions and calls back into it. All state lives in `machine.ts`;
+ * all persistence lives in `persistence.ts`. This file only touches the DOM.
+ */
+
+import type { LevelFile } from "@lensrunner/core";
+import type { GameMachine } from "./machine.js";
+
+/** The DOM nodes the overlay drives. */
+export interface OverlayNodes {
+  /** Container the overlay panels are injected into. */
+  root: HTMLElement;
+  /** The canvas (hidden while a menu screen is up). */
+  canvas: HTMLCanvasElement;
+  /** The inventory toolbar (hidden while a menu screen is up). */
+  toolbar: HTMLElement | null;
+  /** The touch controls bar (hidden while a menu screen is up). */
+  touchBar: HTMLElement | null;
+  /** The status line (used as an ARIA live region for screen changes). */
+  status: HTMLElement | null;
+}
+
+export interface OverlayOptions {
+  nodes: OverlayNodes;
+  machine: GameMachine;
+  /** Campaign levels in order (same list the machine was built with). */
+  levels: readonly LevelFile[];
+  /** Called when the machine enters "running" (host resumes the sim). */
+  onEnterRun?: (level: LevelFile) => void;
+  /** Called when the machine leaves "running" (host pauses the sim). */
+  onLeaveRun?: () => void;
+}
+
+export interface Overlay {
+  /** Re-render the overlay for the machine's current screen. */
+  refresh(): void;
+}
+
+function makeButton(
+  label: string,
+  aria: string,
+  action: () => void,
+  className = "overlay-btn",
+): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.setAttribute("aria-label", aria);
+  button.className = className;
+  button.addEventListener("click", action);
+  return button;
+}
+
+function starString(stars: number): string {
+  return "★".repeat(stars) + "☆".repeat(Math.max(0, 3 - stars));
+}
+
+/** Build the overlay controller bound to a machine and DOM nodes. */
+export function createOverlay(opts: OverlayOptions): Overlay {
+  const { nodes, machine, levels } = opts;
+  let lastScreen: string | null = null;
+
+  function hideGameUi(): void {
+    nodes.canvas.style.display = "none";
+    if (nodes.toolbar) nodes.toolbar.style.display = "none";
+    if (nodes.touchBar) nodes.touchBar.style.display = "none";
+  }
+
+  function showGameUi(): void {
+    nodes.canvas.style.display = "";
+    if (nodes.toolbar) nodes.toolbar.style.display = "";
+    if (nodes.touchBar) nodes.touchBar.style.display = "";
+  }
+
+  function announce(text: string): void {
+    if (nodes.status) nodes.status.textContent = text;
+  }
+
+  function panel(title: string): HTMLElement {
+    const section = document.createElement("section");
+    section.className = "overlay-panel";
+    const h = document.createElement("h2");
+    h.textContent = title;
+    section.appendChild(h);
+    return section;
+  }
+
+  function currentLevel(): LevelFile | undefined {
+    const id = machine.state.currentLevelId;
+    return id ? machine.levelById(id) : undefined;
+  }
+
+  function renderTitle(root: HTMLElement): void {
+    const section = panel("LENSRUNNER");
+    const blurb = document.createElement("p");
+    blurb.textContent =
+      "You are a live photon. Place and rotate optics in real time to bend your own beam to the color-keyed receivers.";
+    section.appendChild(blurb);
+    section.appendChild(
+      makeButton("▶ Start", "Start the campaign", () => {
+        machine.start();
+        refresh();
+      }),
+    );
+    root.appendChild(section);
+    announce("Title screen. Press Start to begin.");
+  }
+
+  function renderLevelSelect(root: HTMLElement): void {
+    const section = panel("Select a level");
+    const list = document.createElement("div");
+    list.className = "level-list";
+    const progress = machine.state.progress;
+    for (const level of levels) {
+      const unlocked = machine.isUnlocked(level.id);
+      const rec = progress[level.id];
+      const row = document.createElement("div");
+      row.className = "level-row";
+      const label = unlocked
+        ? `${level.name}${rec && rec.wins > 0 ? `  ${starString(rec.stars)}` : ""}`
+        : `🔒 ${level.name}`;
+      const button = makeButton(
+        label,
+        unlocked ? `Play ${level.name}` : `${level.name} (locked)`,
+        () => {
+          if (machine.play(level.id)) {
+            opts.onEnterRun?.(level);
+            refresh();
+          }
+        },
+      );
+      button.disabled = !unlocked;
+      row.appendChild(button);
+      if (rec && rec.bestTime !== null) {
+        const meta = document.createElement("span");
+        meta.className = "level-meta";
+        meta.textContent = `best ${rec.bestTime.toFixed(1)}s · ${rec.bestScore} pts`;
+        row.appendChild(meta);
+      }
+      list.appendChild(row);
+    }
+    section.appendChild(list);
+
+    const toggle = document.createElement("label");
+    toggle.className = "unlock-toggle";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = machine.state.settings.unlockAll;
+    checkbox.addEventListener("change", () => {
+      machine.setUnlockAll(checkbox.checked);
+      refresh();
+    });
+    toggle.appendChild(checkbox);
+    toggle.appendChild(document.createTextNode(" Unlock all levels"));
+    section.appendChild(toggle);
+
+    root.appendChild(section);
+    announce("Level select. Choose a level to play.");
+  }
+
+  function renderPause(root: HTMLElement): void {
+    const section = panel("Paused");
+    section.appendChild(
+      makeButton("▶ Resume", "Resume the run", () => {
+        machine.resume();
+        opts.onEnterRun?.(currentLevel() as LevelFile);
+        refresh();
+      }),
+    );
+    section.appendChild(
+      makeButton("⏹ Quit to level select", "Abandon the run", () => {
+        machine.quit();
+        opts.onLeaveRun?.();
+        refresh();
+      }),
+    );
+    root.appendChild(section);
+    announce("Paused. Resume or quit.");
+  }
+
+  function renderResults(root: HTMLElement): void {
+    const results = machine.state.results;
+    if (!results) return;
+    const section = panel(results.won ? "Level complete!" : "Photon lost");
+    if (results.won) {
+      const stars = document.createElement("p");
+      stars.className = "results-stars";
+      stars.textContent = starString(results.stars);
+      section.appendChild(stars);
+    }
+    const stats = document.createElement("p");
+    stats.className = "results-stats";
+    stats.textContent = `${results.levelName} — ${results.score} pts · ${results.time.toFixed(1)}s`;
+    section.appendChild(stats);
+    const criteria = document.createElement("ul");
+    criteria.className = "results-criteria";
+    const items: Array<[string, boolean]> = [
+      ["All receivers locked", results.criteria.won],
+      ["Under par time", results.criteria.underPar],
+      ["Clean beam (no added optics)", results.criteria.cleanBeam],
+    ];
+    for (const [text, met] of items) {
+      const li = document.createElement("li");
+      li.textContent = `${met ? "✓" : "✗"} ${text}`;
+      criteria.appendChild(li);
+    }
+    section.appendChild(criteria);
+
+    if (results.campaignComplete) {
+      section.appendChild(
+        makeButton("🏁 Campaign complete — see finale", "Go to the campaign finale", () => {
+          machine.next();
+          refresh();
+        }),
+      );
+    } else {
+      section.appendChild(
+        makeButton("→ Next level", "Play the next level", () => {
+          machine.next();
+          const nextLevel = currentLevel();
+          if (nextLevel) opts.onEnterRun?.(nextLevel);
+          refresh();
+        }),
+      );
+    }
+    section.appendChild(
+      makeButton("↺ Retry", "Replay this level", () => {
+        machine.retry();
+        const level = machine.levelById(results.levelId);
+        if (level) opts.onEnterRun?.(level);
+        refresh();
+      }),
+    );
+    section.appendChild(
+      makeButton("☰ Level select", "Back to level select", () => {
+        machine.toLevelSelect();
+        opts.onLeaveRun?.();
+        refresh();
+      }),
+    );
+    root.appendChild(section);
+    announce(
+      results.won
+        ? `Level complete with ${results.stars} stars.`
+        : "The photon was lost. Retry or go back.",
+    );
+  }
+
+  function renderFinale(root: HTMLElement): void {
+    const section = panel("Campaign complete");
+    const blurb = document.createElement("p");
+    blurb.textContent =
+      "Every receiver in the campaign is lit. You bent light through reflection, refraction, focus, dispersion and total internal reflection — you are the photon now.";
+    section.appendChild(blurb);
+    const progress = machine.state.progress;
+    let totalStars = 0;
+    for (const level of levels) {
+      totalStars += progress[level.id]?.stars ?? 0;
+    }
+    const tally = document.createElement("p");
+    tally.className = "results-stats";
+    tally.textContent = `Total stars: ${totalStars} / ${levels.length * 3}`;
+    section.appendChild(tally);
+    section.appendChild(
+      makeButton("☰ Back to title", "Return to the title screen", () => {
+        machine.toTitle();
+        refresh();
+      }),
+    );
+    root.appendChild(section);
+    announce(`Campaign complete. Total stars: ${totalStars}.`);
+  }
+
+  function refresh(): void {
+    const { screen } = machine.state;
+    // Only rebuild when the screen changed (cheap no-op refreshes otherwise).
+    if (screen === lastScreen) return;
+    lastScreen = screen;
+
+    nodes.root.innerHTML = "";
+    nodes.root.hidden = false;
+
+    if (screen === "running") {
+      nodes.root.hidden = true;
+      showGameUi();
+      const level = currentLevel();
+      announce(level ? `Running: ${level.name}. Press Escape or P to pause.` : "Running.");
+      return;
+    }
+
+    hideGameUi();
+    switch (screen) {
+      case "title":
+        renderTitle(nodes.root);
+        break;
+      case "levelSelect":
+        renderLevelSelect(nodes.root);
+        break;
+      case "paused":
+        renderPause(nodes.root);
+        break;
+      case "results":
+        renderResults(nodes.root);
+        break;
+      case "finale":
+        renderFinale(nodes.root);
+        break;
+    }
+  }
+
+  return { refresh };
+}
