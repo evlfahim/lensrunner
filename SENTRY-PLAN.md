@@ -46,7 +46,7 @@ Core logic lives entirely in `packages/core` and never touches the DOM: it expos
 - [x] 10. Author six tutorial levels (Reflection, Refraction, Focus, Dispersion, TIR, Mixed) as JSON with three hints each and prove each passes the solvability harness. (verify: `npm test -- solvability`)
 - [x] 11. Build the Canvas 2D renderer in `apps/web`: additive-glow beams, element glyphs, receivers, HUD, camera follow, and continuous re-trace while dragging; confirm 60fps with a frame-time benchmark script. (verify: `npm run bench:render`)
 - [x] 12. Implement input and interaction: drag to move, wheel/Q/E to rotate, keyboard nudging, inventory placement, reset, undo/redo, and touch controls with large hit targets. (verify: `npm run build && npm test`)
-- [ ] 13. Wire the game-state machine: title, level select, in-run pause, results with stars, campaign finale, plus localStorage persistence of progress, records and settings. (verify: `npm run build`)
+- [x] 13. Wire the game-state machine: title, level select, in-run pause, results with stars, campaign finale, plus localStorage persistence of progress, records and settings. (verify: `npm run build`)
 - [ ] 14. Add the physics overlay and teacher mode: ray vectors, focal points, per-channel index of refraction, intensity readouts, large-text projector setting and unlock-all toggle. (verify: `npm run build`)
 - [ ] 15. Add procedural WebAudio ambience and cues (focus lock, TIR ping, receiver charge, photon death) with independent master/ambience/effects volumes and a mute setting. (verify: `npm run build`)
 - [ ] 16. Ship author mode: in-browser level editor, authored-solution application, current-state JSON export/import, and accidental-completion warnings surfaced in the UI. (verify: `npm test -- author`)
