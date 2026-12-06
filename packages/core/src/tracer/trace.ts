@@ -46,6 +46,12 @@ export interface Beam {
   end: BeamEnd;
   /** Set when `end === "receiver"`. */
   receiverId?: string;
+  /**
+   * Monotonic termination sequence number. Two beams from the same emitter
+   * channel and spawn index (e.g. splitter children) share an id; this field
+   * makes the output order a total order and lets tests assert determinism.
+   */
+  finishSeq: number;
 }
 
 export interface TraceOptions {
@@ -101,7 +107,7 @@ function fresnelReflectance(n1: number, n2: number, cosI: number): number {
 
 /**
  * Trace every beam in the scene. Deterministic: same scene in, byte-identical
- * beams out. Output is sorted by (channel, spawn order).
+ * beams out. Output is sorted by (channel, spawn order, termination order).
  */
 export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
   const options = { ...DEFAULTS, ...opts };
@@ -114,6 +120,8 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
   const queue: ActiveRay[] = [];
   let spawnIndex = 0;
   let processed = 0;
+  /** Monotonic counter: the order in which beams terminate. */
+  let finishSeq = 0;
   for (const channel of scene.emitter.channels) {
     for (let i = 0; i < rayCount; i++) {
       const offset =
@@ -137,7 +145,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
     const ray = queue[head++];
     processed++;
     if (processed > options.maxRays) {
-      beams.push(finishBeam(ray, scene.emitter.elementId, "maxRays"));
+      beams.push(finishBeam(ray, scene.emitter.elementId, "maxRays", finishSeq++));
       continue;
     }
 
@@ -145,12 +153,12 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
     let terminated = false;
     while (!terminated) {
       if (current.intensity < options.minIntensity) {
-        beams.push(finishBeam(current, scene.emitter.elementId, "absorbed"));
+        beams.push(finishBeam(current, scene.emitter.elementId, "absorbed", finishSeq++));
         terminated = true;
         break;
       }
       if (current.depth >= options.maxBounces) {
-        beams.push(finishBeam(current, scene.emitter.elementId, "maxBounce"));
+        beams.push(finishBeam(current, scene.emitter.elementId, "maxBounce", finishSeq++));
         terminated = true;
         break;
       }
@@ -160,7 +168,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
         // Escape: extend to max range along the current direction.
         const end = add(current.origin, scale(current.direction, options.maxRange));
         current = { ...current, points: [...current.points, end] };
-        beams.push(finishBeam(current, scene.emitter.elementId, "escape"));
+        beams.push(finishBeam(current, scene.emitter.elementId, "escape", finishSeq++));
         terminated = true;
         break;
       }
@@ -175,7 +183,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
         case "receiver": {
           const receiver = scene.receivers[hit.receiverIndex!];
           beams.push({
-            ...finishBeam(advanced, scene.emitter.elementId, "receiver"),
+            ...finishBeam(advanced, scene.emitter.elementId, "receiver", finishSeq++),
             receiverId: receiver.elementId,
           });
           terminated = true;
@@ -185,7 +193,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
           const lens = scene.lenses[hit.lensIndex!];
           const h = dot(sub(hit.point, lens.center), lens.dir);
           if (Math.abs(h) > lens.halfWidth + HIT_EPS) {
-            beams.push(finishBeam(advanced, scene.emitter.elementId, "blocked"));
+            beams.push(finishBeam(advanced, scene.emitter.elementId, "blocked", finishSeq++));
             terminated = true;
             break;
           }
@@ -215,6 +223,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
                 advanced,
                 scene.emitter.elementId,
                 role === "absorber" ? "absorbed" : "blocked",
+                finishSeq++,
               ),
             );
             terminated = true;
@@ -244,7 +253,7 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
                 origin: add(hit.point, scale(dir, HIT_EPS)),
               });
             } else {
-              beams.push(finishBeam(advanced, scene.emitter.elementId, "maxRays"));
+              beams.push(finishBeam(advanced, scene.emitter.elementId, "maxRays", finishSeq++));
             }
             // Transmitted parent continues.
             current = {
@@ -294,12 +303,18 @@ export function trace(scene: Scene, opts: TraceOptions = {}): Beam[] {
     }
   }
 
-  // Stable sort: channel order first, then spawn order.
+  // Stable sort: channel order first, then spawn order, then termination
+  // order. The termination sequence makes the comparator a total order even
+  // when two beams share a channel and spawn index (e.g. splitter children),
+  // so the output is byte-identical across runs regardless of sort stability.
   beams.sort((a, b) => {
     const ca = CHANNELS.indexOf(a.channel);
     const cb = CHANNELS.indexOf(b.channel);
     if (ca !== cb) return ca - cb;
-    return spawnIndexOf(a) - spawnIndexOf(b);
+    const sa = spawnIndexOf(a);
+    const sb = spawnIndexOf(b);
+    if (sa !== sb) return sa - sb;
+    return a.finishSeq - b.finishSeq;
   });
   return beams;
 }
@@ -309,7 +324,7 @@ function spawnIndexOf(beam: Beam): number {
   return Number(parts[parts.length - 1]);
 }
 
-function finishBeam(ray: ActiveRay, emitterId: string, end: BeamEnd): Beam {
+function finishBeam(ray: ActiveRay, emitterId: string, end: BeamEnd, seq: number): Beam {
   return {
     id: `${emitterId}:${ray.channel}:${ray.spawnIndex}`,
     channel: ray.channel,
@@ -317,6 +332,7 @@ function finishBeam(ray: ActiveRay, emitterId: string, end: BeamEnd): Beam {
     intensity: ray.intensity,
     depth: ray.depth,
     end,
+    finishSeq: seq,
   };
 }
 
