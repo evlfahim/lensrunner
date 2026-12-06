@@ -88,6 +88,35 @@ function main() {
   const p99 = percentile(times, 99);
   const max = times[times.length - 1];
 
+  // --- Second pass: physics overlay (teacher mode) on, large text on. ---
+  const overlayGame = createGame(ctx, LEVEL_FILES[0], {
+    width: WIDTH,
+    height: HEIGHT,
+    scale: SCALE,
+    physicsOverlay: true,
+    largeText: true,
+  });
+  for (let i = 0; i < WARMUP_FRAMES; i++) overlayGame.frame(DT);
+  const overlayTimes = [];
+  for (let i = 0; i < MEASURED_FRAMES; i++) {
+    const t = i * DT;
+    overlayGame.moveElement(mirrorId, {
+      x: home.x + Math.sin(t * 2.1) * 1.2,
+      y: home.y + Math.cos(t * 1.7) * 0.8,
+    });
+    overlayGame.setDragging(true);
+    const t0 = performance.now();
+    overlayGame.frame(DT);
+    overlayTimes.push(performance.now() - t0);
+    if (overlayGame.state.status !== "running") overlayGame.reset();
+  }
+  overlayGame.setDragging(false);
+  overlayGame.moveElement(mirrorId, home);
+  overlayTimes.sort((a, b) => a - b);
+  const overlayMean = overlayTimes.reduce((s, v) => s + v, 0) / overlayTimes.length;
+  const overlayP95 = percentile(overlayTimes, 95);
+  const overlayP99 = percentile(overlayTimes, 99);
+
   const fmt = (v) => v.toFixed(3).padStart(8);
   console.log("LensRunner render benchmark (node-canvas, 960x540, continuous re-trace)");
   console.log(`  frames:  ${MEASURED_FRAMES} (after ${WARMUP_FRAMES} warmup)`);
@@ -96,9 +125,14 @@ function main() {
   console.log(`  p95:     ${fmt(p95)} ms`);
   console.log(`  p99:     ${fmt(p99)} ms`);
   console.log(`  max:     ${fmt(max)} ms`);
+  console.log("  physics overlay (large text):");
+  console.log(
+    `    mean:  ${fmt(overlayMean)} ms   p95: ${fmt(overlayP95)} ms   p99: ${fmt(overlayP99)} ms`,
+  );
   console.log(`  budget:  ${BUDGET_MS.toFixed(3)} ms (60fps)`);
 
-  const ok = p95 < BUDGET_MS && mean < BUDGET_MS;
+  const ok =
+    p95 < BUDGET_MS && mean < BUDGET_MS && overlayP95 < BUDGET_MS && overlayMean < BUDGET_MS;
   if (ok) {
     console.log("PASS: renderer holds the 60fps frame budget.");
   } else {

@@ -44,9 +44,17 @@ export interface LevelRecord {
 export interface Settings {
   /** Unlock every level regardless of campaign order. */
   unlockAll: boolean;
+  /** Physics overlay: ray vectors, focal points, per-channel n, intensity readouts. */
+  physicsOverlay: boolean;
+  /** Large-text projector mode for classroom use. */
+  largeText: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { unlockAll: false };
+export const DEFAULT_SETTINGS: Settings = {
+  unlockAll: false,
+  physicsOverlay: false,
+  largeText: false,
+};
 
 /** An empty progress map. */
 export type ProgressMap = Record<string, LevelRecord>;
@@ -172,8 +180,12 @@ export function createPersistence(storage: StorageLike = createStorage()): Persi
     if (raw === null) return { ...DEFAULT_SETTINGS };
     try {
       const parsed: unknown = JSON.parse(raw);
-      if (isRecord(parsed) && typeof parsed.unlockAll === "boolean") {
-        return { unlockAll: parsed.unlockAll };
+      if (isRecord(parsed)) {
+        return {
+          unlockAll: parsed.unlockAll === true,
+          physicsOverlay: parsed.physicsOverlay === true,
+          largeText: parsed.largeText === true,
+        };
       }
     } catch {
       // fall through to defaults

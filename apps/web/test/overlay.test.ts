@@ -104,6 +104,23 @@ function findButton(root: HTMLElement, text: string): HTMLButtonElement | undefi
   return undefined;
 }
 
+/**
+ * Find a checkbox toggle (a label whose first child is an input and whose
+ * text node contains `text`), depth-first.
+ */
+function findToggle(root: HTMLElement, text: string): HTMLElement | undefined {
+  for (const child of root.children) {
+    if (child.tagName === "LABEL") {
+      const input = child.children[0];
+      const label = child.children.find((c) => c.tagName === "#text");
+      if (input?.tagName === "INPUT" && label?.textContent.includes(text)) return child;
+    }
+    const found = findToggle(child, text);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** Find the first element (any tag) whose text contains `text` (depth-first). */
 function findText(root: HTMLElement, text: string): HTMLElement | undefined {
   if (root.textContent.includes(text)) return root;
@@ -162,14 +179,12 @@ describe("overlay screens", () => {
   it("unlock-all toggle unlocks every level", () => {
     const { nodes, machine, overlay } = boot();
     findButton(nodes.root, "Start")!.click();
-    // The toggle is the last child of the panel (a label with the checkbox).
-    const panel = nodes.root.children[0];
-    const toggle = panel.children[panel.children.length - 1];
-    const input = toggle.children[0] as unknown as {
+    const toggle = findToggle(nodes.root, "Unlock all levels");
+    expect(toggle).toBeDefined();
+    const input = toggle!.children[0] as unknown as {
       checked: boolean;
       change(): void;
       tagName: string;
-      children: HTMLElement[];
     };
     expect(input.tagName).toBe("INPUT");
     input.checked = true;
@@ -179,6 +194,39 @@ describe("overlay screens", () => {
     overlay.refresh();
     const last = findButton(nodes.root, levels[levels.length - 1].name);
     expect(last!.disabled).toBe(false);
+  });
+
+  it("teacher-mode toggles persist physics overlay and large text", () => {
+    const { nodes, machine, overlay, persistence } = boot();
+    findButton(nodes.root, "Start")!.click();
+
+    const overlayToggle = findToggle(nodes.root, "Physics overlay");
+    expect(overlayToggle).toBeDefined();
+    const overlayInput = overlayToggle!.children[0] as unknown as {
+      checked: boolean;
+      change(): void;
+    };
+    overlayInput.checked = true;
+    overlayInput.change();
+    expect(machine.state.settings.physicsOverlay).toBe(true);
+    expect(persistence.loadSettings().physicsOverlay).toBe(true);
+
+    const largeToggle = findToggle(nodes.root, "Large text");
+    expect(largeToggle).toBeDefined();
+    const largeInput = largeToggle!.children[0] as unknown as {
+      checked: boolean;
+      change(): void;
+    };
+    largeInput.checked = true;
+    largeInput.change();
+    expect(machine.state.settings.largeText).toBe(true);
+    expect(persistence.loadSettings().largeText).toBe(true);
+
+    // The toggles survive a rebuild (refresh re-renders from settings).
+    overlay.refresh();
+    const rebuilt = findToggle(nodes.root, "Physics overlay");
+    const rebuiltInput = rebuilt!.children[0] as unknown as { checked: boolean };
+    expect(rebuiltInput.checked).toBe(true);
   });
 
   it("results screen shows stars and criteria after a win", () => {

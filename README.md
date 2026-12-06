@@ -66,6 +66,12 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
   benchmark drives the exact browser code path.
 - `palette.ts` — channel/glyph/HUD colors, isolated for a future colorblind
   palette swap.
+- `physicsOverlay.ts` — the physics overlay (teacher mode): ray direction
+  vectors per beam segment, lens focal points (F/F' crosshairs + focal-length
+  readout), per-channel index of refraction for prisms (Cauchy model), beam
+  intensity readouts at beam ends, and a channel legend. Screen-space drawing
+  so text is never mirrored; `largeText` mode scales fonts/markers for
+  classroom projectors.
 - `input/history.ts` — undo/redo history controller: `begin/commit/cancel`
   edit handles, deep-copied before/after snapshots, stack limit.
 - `input/input.ts` — DOM-agnostic input controller: drag to move (pointer
@@ -84,23 +90,26 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
   ⇄ paused → results → campaign finale, with sequential unlocking, an
   unlock-all setting and campaign-complete detection.
 - `state/overlay.ts` — DOM overlay screens for every machine state (title,
-  level select with lock icons + unlock-all toggle, pause, results with stars
-  and criteria, finale with the star tally), announced via the ARIA live
-  status line.
+  level select with lock icons plus the teacher-mode toggles — unlock-all,
+  physics overlay and large-text projector — pause, results with stars and
+  criteria, finale with the star tally), announced via the ARIA live status
+  line.
 - `state/runMonitor.ts` — watches a run, tracks min beam intensity and added
   optics, and hands one scored result to the machine per run.
 - `main.ts` wires it all together: the frame loop only simulates while the
-  machine is in "running", Escape/P toggles pause, and finished runs are
-  scored, persisted and shown on the results screen.
+  machine is in "running", Escape/P toggles pause, F toggles the physics
+  overlay (persisted), and finished runs are scored, persisted and shown on
+  the results screen.
 
 `npm run bench:render` runs 600 measured frames (after 120 warmup) against a
 node-canvas context while wiggling a mirror every frame (continuous re-trace
-worst case) and fails if the p95 or mean frame time exceeds the 16.67 ms
-60fps budget.
+worst case) — twice, once plain and once with the physics overlay in large
+text — and fails if the p95 or mean frame time exceeds the 16.67 ms 60fps
+budget.
 
 ## Status
 
-Steps 1–13 of the plan are complete:
+Steps 1–14 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -122,4 +131,8 @@ Steps 1–13 of the plan are complete:
   sequential unlocks and an unlock-all toggle), in-run pause (Escape/P),
   results with stars and criteria, and the campaign finale — with
   localStorage persistence of progress, records and settings.
+- The physics overlay (teacher mode) is implemented: ray vectors, focal
+  points, per-channel index of refraction, intensity readouts, a large-text
+  projector setting and the unlock-all toggle — all persisted, toggled with
+  F or from the level-select panel, and benchmarked inside the 60fps budget.
 - Audio, author mode and the remaining hardening land in later steps.

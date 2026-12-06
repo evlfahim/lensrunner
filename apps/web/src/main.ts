@@ -106,6 +106,8 @@ function boot(): void {
       width: CANVAS_W,
       height: CANVAS_H,
       scale: SCALE,
+      physicsOverlay: machine.state.settings.physicsOverlay,
+      largeText: machine.state.settings.largeText,
     });
     const input = createInputController(game, domInputTarget(canvas, game.camera));
     const detachDom = attachDom(input, canvas);
@@ -173,8 +175,16 @@ function boot(): void {
   // --- Pause keys: Escape / P toggle pause while a run is live. ---
   window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
-    if (key !== "escape" && key !== "p") return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (key === "f") {
+      // Physics overlay toggle (teacher mode), persisted.
+      const next = !machine.state.settings.physicsOverlay;
+      machine.setPhysicsOverlay(next);
+      if (live) live.game.setPhysicsOverlay(next);
+      overlay.refresh();
+      return;
+    }
+    if (key !== "escape" && key !== "p") return;
     if (machine.state.screen === "running") {
       machine.pause();
       overlay.refresh();
@@ -198,7 +208,7 @@ function boot(): void {
   requestAnimationFrame(tick);
 
   if (status) {
-    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause.`;
+    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause, F physics overlay.`;
   }
 
   overlay.refresh();

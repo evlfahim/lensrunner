@@ -23,6 +23,7 @@ import type {
   Vec2,
 } from "@lensrunner/core";
 import { CHANNEL_COLORS, CHANNEL_CORE_COLORS, PALETTE } from "./palette.js";
+import { drawPhysicsOverlay } from "./physicsOverlay.js";
 import type { Camera } from "./camera.js";
 
 /** Everything one frame needs. */
@@ -36,6 +37,10 @@ export interface Frame {
   time: number;
   /** Selected element id (drawn with a highlight ring), or null. */
   selectedId?: string | null;
+  /** Draw the physics overlay (ray vectors, focal points, n, intensity). */
+  physicsOverlay?: boolean;
+  /** Large-text projector mode (bigger overlay fonts/markers). */
+  largeText?: boolean;
 }
 
 /** Draw one full frame: background, grid, elements, beams, photon, HUD. */
@@ -56,6 +61,16 @@ export function renderFrame(ctx: CanvasRenderingContext2D, frame: Frame): void {
   drawBeams(ctx, frame);
   drawPhoton(ctx, frame);
   ctx.restore();
+
+  // Physics overlay (screen space, on top of the world pass).
+  if (frame.physicsOverlay) {
+    drawPhysicsOverlay(ctx, {
+      scene: frame.scene,
+      beams: frame.beams,
+      camera: frame.camera,
+      largeText: frame.largeText,
+    });
+  }
 
   // Screen-space pass: HUD.
   drawHud(ctx, frame);

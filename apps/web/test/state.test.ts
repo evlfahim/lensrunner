@@ -90,7 +90,7 @@ describe("persistence", () => {
 
   it("clears everything", () => {
     persistence.recordRun("lvl", { stars: 3, score: 100, time: 5 });
-    persistence.saveSettings({ unlockAll: true });
+    persistence.saveSettings({ ...DEFAULT_SETTINGS, unlockAll: true });
     persistence.clear();
     expect(persistence.loadProgress()).toEqual({});
     expect(persistence.loadSettings()).toEqual(DEFAULT_SETTINGS);
@@ -265,6 +265,23 @@ describe("game machine", () => {
     expect(persistence.loadSettings().unlockAll).toBe(true);
   });
 
+  it("teacher-mode settings persist independently", () => {
+    machine.setPhysicsOverlay(true);
+    machine.setLargeText(true);
+    const settings = persistence.loadSettings();
+    expect(settings.physicsOverlay).toBe(true);
+    expect(settings.largeText).toBe(true);
+    // unlockAll is untouched by the other setters.
+    expect(settings.unlockAll).toBe(false);
+    // And toggling one back off keeps the others.
+    machine.setPhysicsOverlay(false);
+    expect(persistence.loadSettings()).toEqual({
+      unlockAll: false,
+      physicsOverlay: false,
+      largeText: true,
+    });
+  });
+
   it("winning every level completes the campaign and opens the finale", () => {
     for (const level of levels) {
       persistence.recordRun(level.id, { stars: 1, score: 100, time: 10 });
@@ -346,5 +363,37 @@ describe("run monitor", () => {
       rotationDeg: 0,
     });
     expect(monitor.opticsAdded).toBe(1);
+  });
+});
+
+describe("physics overlay rendering", () => {
+  function makeGame(opts: { physicsOverlay?: boolean; largeText?: boolean }) {
+    const canvas = createCanvas(960, 540);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    return createGame(ctx, levels[0], { width: 960, height: 540, scale: 60, ...opts });
+  }
+
+  it("renders frames with the overlay on (and large text) without throwing", () => {
+    const game = makeGame({ physicsOverlay: true, largeText: true });
+    for (let i = 0; i < 30; i++) game.frame(1 / 60);
+    // Toggling mid-run also works.
+    game.setPhysicsOverlay(false);
+    game.frame(1 / 60);
+    game.setPhysicsOverlay(true);
+    game.setLargeText(false);
+    for (let i = 0; i < 10; i++) game.frame(1 / 60);
+    expect(game.state.status).toBeDefined();
+  });
+
+  it("honors the constructor flags", () => {
+    const game = makeGame({ physicsOverlay: true });
+    // The flags only affect drawing; the sim must behave identically.
+    const plain = makeGame({});
+    for (let i = 0; i < 60; i++) {
+      game.frame(1 / 60);
+      plain.frame(1 / 60);
+    }
+    expect(game.state.time).toBe(plain.state.time);
+    expect(game.state.status).toBe(plain.state.status);
   });
 });

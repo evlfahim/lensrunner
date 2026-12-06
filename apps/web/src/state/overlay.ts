@@ -64,6 +64,8 @@ export function createOverlay(opts: OverlayOptions): Overlay {
   const { nodes, machine, levels } = opts;
   let lastScreen: string | null = null;
   let lastUnlockAll: boolean | null = null;
+  let lastOverlay: boolean | null = null;
+  let lastLarge: boolean | null = null;
 
   function hideGameUi(): void {
     nodes.canvas.style.display = "none";
@@ -113,6 +115,33 @@ export function createOverlay(opts: OverlayOptions): Overlay {
 
   function renderLevelSelect(root: HTMLElement): void {
     const section = panel("Select a level");
+    const settings = machine.state.settings;
+    const checkboxState = {
+      unlocked: settings.unlockAll,
+      overlay: settings.physicsOverlay,
+      large: settings.largeText,
+    };
+    /** Build a checkbox toggle row; `apply` receives the new checked state. */
+    const makeToggle = (
+      key: "unlocked" | "overlay" | "large",
+      label: string,
+      aria: string,
+      apply: (checked: boolean) => void,
+    ): HTMLElement => {
+      const toggle = document.createElement("label");
+      toggle.className = "unlock-toggle";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = checkboxState[key];
+      checkbox.addEventListener("change", () => {
+        apply(checkbox.checked);
+        refresh();
+      });
+      toggle.appendChild(checkbox);
+      toggle.appendChild(document.createTextNode(` ${label}`));
+      toggle.setAttribute("aria-label", aria);
+      return toggle;
+    };
     const list = document.createElement("div");
     list.className = "level-list";
     const progress = machine.state.progress;
@@ -146,18 +175,31 @@ export function createOverlay(opts: OverlayOptions): Overlay {
     }
     section.appendChild(list);
 
-    const toggle = document.createElement("label");
-    toggle.className = "unlock-toggle";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = machine.state.settings.unlockAll;
-    checkbox.addEventListener("change", () => {
-      machine.setUnlockAll(checkbox.checked);
-      refresh();
-    });
-    toggle.appendChild(checkbox);
-    toggle.appendChild(document.createTextNode(" Unlock all levels"));
-    section.appendChild(toggle);
+    // --- Teacher-mode toggles: unlock-all, physics overlay, large text. ---
+    section.appendChild(
+      makeToggle(
+        "unlocked",
+        "Unlock all levels",
+        "Unlock every level regardless of campaign order",
+        (checked) => machine.setUnlockAll(checked),
+      ),
+    );
+    section.appendChild(
+      makeToggle(
+        "overlay",
+        "Physics overlay (F)",
+        "Show ray vectors, focal points, per-channel n and intensity",
+        (checked) => machine.setPhysicsOverlay(checked),
+      ),
+    );
+    section.appendChild(
+      makeToggle(
+        "large",
+        "Large text (projector)",
+        "Larger overlay text for classroom projectors",
+        (checked) => machine.setLargeText(checked),
+      ),
+    );
 
     root.appendChild(section);
     announce("Level select. Choose a level to play.");
@@ -278,12 +320,21 @@ export function createOverlay(opts: OverlayOptions): Overlay {
 
   function refresh(): void {
     const { screen } = machine.state;
-    const unlockAll = machine.state.settings.unlockAll;
-    // Only rebuild when the screen or the unlock-all setting changed
+    const { unlockAll, physicsOverlay, largeText } = machine.state.settings;
+    // Only rebuild when the screen or a toggle setting changed
     // (cheap no-op refreshes otherwise).
-    if (screen === lastScreen && unlockAll === lastUnlockAll) return;
+    if (
+      screen === lastScreen &&
+      unlockAll === lastUnlockAll &&
+      physicsOverlay === lastOverlay &&
+      largeText === lastLarge
+    ) {
+      return;
+    }
     lastScreen = screen;
     lastUnlockAll = unlockAll;
+    lastOverlay = physicsOverlay;
+    lastLarge = largeText;
 
     nodes.root.innerHTML = "";
     nodes.root.hidden = false;

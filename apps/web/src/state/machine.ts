@@ -92,6 +92,10 @@ export interface GameMachine {
   toTitle(): void;
   /** Toggle the unlock-all setting (persisted). */
   setUnlockAll(value: boolean): void;
+  /** Toggle the physics overlay setting (persisted). */
+  setPhysicsOverlay(value: boolean): void;
+  /** Toggle the large-text projector setting (persisted). */
+  setLargeText(value: boolean): void;
   /** True when every campaign level has at least one win. */
   campaignComplete(): boolean;
 }
@@ -221,7 +225,13 @@ export function createGameMachine(opts: GameMachineOptions): GameMachine {
       screen = "title";
     },
     setUnlockAll(value) {
-      persistence.saveSettings({ unlockAll: value });
+      persistence.saveSettings({ ...persistence.loadSettings(), unlockAll: value });
+    },
+    setPhysicsOverlay(value) {
+      persistence.saveSettings({ ...persistence.loadSettings(), physicsOverlay: value });
+    },
+    setLargeText(value) {
+      persistence.saveSettings({ ...persistence.loadSettings(), largeText: value });
     },
     campaignComplete,
   };

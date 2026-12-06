@@ -43,6 +43,10 @@ export interface GameOptions {
   maxSubSteps?: number;
   /** Camera smoothing time constant in seconds. Default 0.12. */
   cameraSmoothing?: number;
+  /** Draw the physics overlay every frame (teacher mode). */
+  physicsOverlay?: boolean;
+  /** Large-text projector mode (bigger overlay fonts/markers). */
+  largeText?: boolean;
 }
 
 export interface Game {
@@ -77,6 +81,10 @@ export interface Game {
   beginEdit(label: string): { commit(): void; cancel(): void };
   /** Select an element by id (null clears the selection). */
   select(id: string | null): void;
+  /** Toggle the physics overlay (teacher mode). */
+  setPhysicsOverlay(enabled: boolean): void;
+  /** Toggle large-text projector mode. */
+  setLargeText(enabled: boolean): void;
   /**
    * Add a new element. When `record` is true the add is undoable.
    * Returns false when the id is already taken.
@@ -141,6 +149,8 @@ export function createGame(
   let accumulator = 0;
   let simTime = 0;
   let selectedId: string | null = null;
+  let physicsOverlay = opts.physicsOverlay ?? false;
+  let largeText = opts.largeText ?? false;
 
   // The untouched level snapshot: `resetLevel` restores elements from it.
   const pristineElements = cloneElements(level.elements);
@@ -282,6 +292,12 @@ export function createGame(
     select(id) {
       selectedId = id;
     },
+    setPhysicsOverlay(enabled) {
+      physicsOverlay = enabled;
+    },
+    setLargeText(enabled) {
+      largeText = enabled;
+    },
     addElement(element, recordEditFlag = true) {
       if (findElement(element.id)) return false;
       const data = cloneElements([element])[0];
@@ -365,6 +381,8 @@ export function createGame(
         camera,
         time: simTime,
         selectedId,
+        physicsOverlay,
+        largeText,
       });
     },
   };
