@@ -35,7 +35,7 @@ Core logic lives entirely in `packages/core` and never touches the DOM: it expos
 
 ## Steps
 - [x] 1. Scaffold the npm workspace: `packages/core` + `apps/web`, strict TypeScript, Vite, Vitest, ESLint, Prettier, and a root `npm test` / `npm run dev` / `npm run build` script set; add one passing smoke test and commit. (verify: `npm test`)
-- [ ] 2. Implement pure 2D math and ray primitives in `packages/core`: Vec2 ops, Ray, segment/ray intersection, reflect, Snell refract with TIR detection, and clamp helpers; cover each with unit tests including edge cases. (verify: `npm test`)
+- [x] 2. Implement pure 2D math and ray primitives in `packages/core`: Vec2 ops, Ray, segment/ray intersection, reflect, Snell refract with TIR detection, and clamp helpers; cover each with unit tests including edge cases. (verify: `npm test`)
 - [ ] 3. Define the optical element model as pure data + behavior interfaces (emitter, finite mirror, thin convex/concave lens, convex-polygon prism, slit, splitter, absorber, receiver, gate) with a registry and JSON schema; test that thin lenses focus parallel rays to the computed focal point. (verify: `npm test`)
 - [ ] 4. Build the deterministic ray tracer: iterative propagation with max-bounce cap, aperture clipping, intensity attenuation, per-channel RGB dispersion, and a stable sorted output; add golden-trace snapshot tests for mirror, lens, prism and TIR scenes. (verify: `npm test`)
 - [ ] 5. Add the run simulation: photon advances along the traced polyline at fixed timestep, dies on beam break or sub-threshold energy, charges at focal points and locks receivers; test determinism by replaying the same seed twice. (verify: `npm test`)
