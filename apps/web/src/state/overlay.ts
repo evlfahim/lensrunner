@@ -66,6 +66,7 @@ export function createOverlay(opts: OverlayOptions): Overlay {
   let lastUnlockAll: boolean | null = null;
   let lastOverlay: boolean | null = null;
   let lastLarge: boolean | null = null;
+  let lastMuted: boolean | null = null;
 
   function hideGameUi(): void {
     nodes.canvas.style.display = "none";
@@ -120,10 +121,11 @@ export function createOverlay(opts: OverlayOptions): Overlay {
       unlocked: settings.unlockAll,
       overlay: settings.physicsOverlay,
       large: settings.largeText,
+      muted: settings.muted,
     };
     /** Build a checkbox toggle row; `apply` receives the new checked state. */
     const makeToggle = (
-      key: "unlocked" | "overlay" | "large",
+      key: "unlocked" | "overlay" | "large" | "muted",
       label: string,
       aria: string,
       apply: (checked: boolean) => void,
@@ -200,6 +202,46 @@ export function createOverlay(opts: OverlayOptions): Overlay {
         (checked) => machine.setLargeText(checked),
       ),
     );
+    section.appendChild(
+      makeToggle(
+        "muted",
+        "Mute audio (M)",
+        "Mute all audio (ambience and effects)",
+        (checked) => machine.setMuted(checked),
+      ),
+    );
+
+    // --- Audio mix: independent master / ambience / effects volumes. ---
+    const mixPanel = document.createElement("div");
+    mixPanel.className = "audio-mix";
+    const mixTitle = document.createElement("p");
+    mixTitle.textContent = "Audio mix";
+    mixPanel.appendChild(mixTitle);
+    const sliders: Array<[string, number, (value: number) => void]> = [
+      ["Master", settings.masterVolume, (v) => machine.setMasterVolume(v)],
+      ["Ambience", settings.ambienceVolume, (v) => machine.setAmbienceVolume(v)],
+      ["Effects", settings.effectsVolume, (v) => machine.setEffectsVolume(v)],
+    ];
+    for (const [label, value, apply] of sliders) {
+      const row = document.createElement("label");
+      row.className = "audio-row";
+      const text = document.createTextNode(` ${label}`);
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "1";
+      slider.step = "0.05";
+      slider.value = String(value);
+      slider.setAttribute("aria-label", `${label} volume`);
+      slider.addEventListener("change", () => {
+        const next = Number(slider.value);
+        if (Number.isFinite(next)) apply(next);
+      });
+      row.appendChild(slider);
+      row.appendChild(text);
+      mixPanel.appendChild(row);
+    }
+    section.appendChild(mixPanel);
 
     root.appendChild(section);
     announce("Level select. Choose a level to play.");
@@ -320,14 +362,15 @@ export function createOverlay(opts: OverlayOptions): Overlay {
 
   function refresh(): void {
     const { screen } = machine.state;
-    const { unlockAll, physicsOverlay, largeText } = machine.state.settings;
+    const { unlockAll, physicsOverlay, largeText, muted } = machine.state.settings;
     // Only rebuild when the screen or a toggle setting changed
     // (cheap no-op refreshes otherwise).
     if (
       screen === lastScreen &&
       unlockAll === lastUnlockAll &&
       physicsOverlay === lastOverlay &&
-      largeText === lastLarge
+      largeText === lastLarge &&
+      muted === lastMuted
     ) {
       return;
     }
@@ -335,6 +378,7 @@ export function createOverlay(opts: OverlayOptions): Overlay {
     lastUnlockAll = unlockAll;
     lastOverlay = physicsOverlay;
     lastLarge = largeText;
+    lastMuted = muted;
 
     nodes.root.innerHTML = "";
     nodes.root.hidden = false;

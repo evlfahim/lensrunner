@@ -5,7 +5,12 @@ import {
   type ElementKind,
   type LevelFile,
 } from "@lensrunner/core";
-import { createGame, type Game } from "./render/game.js";
+import {
+  createGame,
+  type Game,
+  type GameRunEvent,
+} from "./render/game.js";
+import { createAudioEngine, type AudioContextLike, type AudioEngine, type CueName } from "./audio/audio.js";
 import {
   attachDom,
   createInputController,
@@ -64,6 +69,60 @@ function optionalElement(id: string): HTMLElement | null {
   return el instanceof HTMLElement ? el : null;
 }
 
+/**
+ * Create the browser AudioContext, or null when WebAudio is unavailable
+ * (the engine then stays silent instead of throwing).
+ */
+function createBrowserAudioContext(): AudioContextLike | null {
+  try {
+    const w = window as unknown as {
+      AudioContext?: new () => AudioContextLike;
+      webkitAudioContext?: new () => AudioContextLike;
+    };
+    const Ctor = w.AudioContext ?? w.webkitAudioContext;
+    if (!Ctor) return null;
+    return new Ctor();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A tiny audio engine wrapper: forwards every call to the real engine when
+ * one exists, and no-ops otherwise (WebAudio unavailable).
+ */
+interface AudioFacade {
+  init(): void;
+  resume(): void;
+  setAmbience(active: boolean): void;
+  playCue(name: CueName): void;
+  setMix(mix: {
+    master?: number;
+    ambience?: number;
+    effects?: number;
+    muted?: boolean;
+  }): void;
+}
+
+function createAudioFacade(engine: AudioEngine | null): AudioFacade {
+  if (!engine) {
+    return {
+      init: () => {},
+      resume: () => {},
+      setAmbience: () => {},
+      playCue: () => {},
+      setMix: () => {},
+    };
+  }
+  return {
+    init: () => engine.init(),
+    resume: () => engine.resume(),
+    setAmbience: (active) => engine.setAmbience(active),
+    playCue: (name) => engine.playCue(name),
+    setMix: (mix) => engine.setMix(mix),
+  };
+}
+
 function boot(): void {
   const canvasEl = requireElement("bench", "bench");
   if (!(canvasEl instanceof HTMLCanvasElement)) {
@@ -99,15 +158,70 @@ function boot(): void {
     onLeaveRun: () => leaveRun(),
   });
 
+  // --- Audio: procedural WebAudio cues + ambience, independent mix. ---
+  const audio: AudioFacade = createAudioFacade(
+    (() => {
+      const context = createBrowserAudioContext();
+      return context
+        ? createAudioEngine({
+            context,
+            mix: {
+              master: machine.state.settings.masterVolume,
+              ambience: machine.state.settings.ambienceVolume,
+              effects: machine.state.settings.effectsVolume,
+              muted: machine.state.settings.muted,
+            },
+          })
+        : null;
+    })(),
+  );
+
+  /** Apply the persisted audio settings to the engine. */
+  function applyAudioSettings(): void {
+    const s = machine.state.settings;
+    audio.setMix({
+      master: s.masterVolume,
+      ambience: s.ambienceVolume,
+      effects: s.effectsVolume,
+      muted: s.muted,
+    });
+  }
+
+  /** Map a run event to its cue (null = no sound). */
+  function cueForEvent(event: GameRunEvent): CueName | null {
+    switch (event.type) {
+      case "focusCharged":
+        return "focusLock";
+      case "tir":
+        return "tirPing";
+      case "receiverLocked":
+        return "receiverCharge";
+      case "photonDied":
+        return "photonDeath";
+      case "runEnd":
+        return event.status === "won" ? "runWon" : null;
+      default:
+        return null;
+    }
+  }
+
   /** Build a fresh game/input/monitor for a level and arm the monitor. */
   function enterRun(level: LevelFile): void {
     leaveRun();
+    audio.init();
+    audio.resume();
+    applyAudioSettings();
+    audio.setAmbience(true);
     const game = createGame(ctx, level, {
       width: CANVAS_W,
       height: CANVAS_H,
       scale: SCALE,
       physicsOverlay: machine.state.settings.physicsOverlay,
       largeText: machine.state.settings.largeText,
+      onRunEvent(event) {
+        const cue = cueForEvent(event);
+        if (cue) audio.playCue(cue);
+      },
     });
     const input = createInputController(game, domInputTarget(canvas, game.camera));
     const detachDom = attachDom(input, canvas);
@@ -130,6 +244,7 @@ function boot(): void {
   function leaveRun(): void {
     if (!live) return;
     live.detachDom();
+    audio.setAmbience(false);
     live = null;
   }
 
@@ -184,6 +299,14 @@ function boot(): void {
       overlay.refresh();
       return;
     }
+    if (key === "m") {
+      // Audio mute toggle, persisted.
+      const next = !machine.state.settings.muted;
+      machine.setMuted(next);
+      applyAudioSettings();
+      overlay.refresh();
+      return;
+    }
     if (key !== "escape" && key !== "p") return;
     if (machine.state.screen === "running") {
       machine.pause();
@@ -208,7 +331,7 @@ function boot(): void {
   requestAnimationFrame(tick);
 
   if (status) {
-    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause, F physics overlay.`;
+    status.textContent = `@lensrunner/core v${CORE_VERSION} — drag optics, wheel/Q/E rotate, arrows nudge, Ctrl+Z undo, Esc/P pause, F physics overlay, M mute.`;
   }
 
   overlay.refresh();

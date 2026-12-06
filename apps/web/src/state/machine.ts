@@ -96,6 +96,14 @@ export interface GameMachine {
   setPhysicsOverlay(value: boolean): void;
   /** Toggle the large-text projector setting (persisted). */
   setLargeText(value: boolean): void;
+  /** Set the master audio volume (persisted, clamped 0..1). */
+  setMasterVolume(value: number): void;
+  /** Set the ambience audio volume (persisted, clamped 0..1). */
+  setAmbienceVolume(value: number): void;
+  /** Set the effects audio volume (persisted, clamped 0..1). */
+  setEffectsVolume(value: number): void;
+  /** Toggle the audio mute setting (persisted). */
+  setMuted(value: boolean): void;
   /** True when every campaign level has at least one win. */
   campaignComplete(): boolean;
 }
@@ -232,6 +240,21 @@ export function createGameMachine(opts: GameMachineOptions): GameMachine {
     },
     setLargeText(value) {
       persistence.saveSettings({ ...persistence.loadSettings(), largeText: value });
+    },
+    setMasterVolume(value) {
+      const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+      persistence.saveSettings({ ...persistence.loadSettings(), masterVolume: clamped });
+    },
+    setAmbienceVolume(value) {
+      const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+      persistence.saveSettings({ ...persistence.loadSettings(), ambienceVolume: clamped });
+    },
+    setEffectsVolume(value) {
+      const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+      persistence.saveSettings({ ...persistence.loadSettings(), effectsVolume: clamped });
+    },
+    setMuted(value) {
+      persistence.saveSettings({ ...persistence.loadSettings(), muted: value });
     },
     campaignComplete,
   };

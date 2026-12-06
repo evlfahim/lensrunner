@@ -18,16 +18,30 @@
 
 import {
   buildScene,
+  channelIndexOf,
   createRun,
+  dot,
+  intersectRaySegment,
+  makeRay,
   parseLevelFile,
+  refract,
   type Beam,
   type ElementData,
   type LevelFile,
   type RunController,
   type RunState,
   type Scene,
+  type Vec2,
 } from "@lensrunner/core";
+import type { RunEvent } from "@lensrunner/core";
 import { Camera } from "./camera.js";
+
+/**
+ * Run events the game surfaces to its host: the simulation's own events plus
+ * a synthesized `tir` event (the tracer does not tag total-internal-reflection
+ * bounces, so the game re-walks the photon path against prism faces).
+ */
+export type GameRunEvent = RunEvent | { type: "tir" };
 import { renderFrame } from "./renderer.js";
 import { createHistory, type Edit, type HistoryController } from "../input/history.js";
 
@@ -47,6 +61,12 @@ export interface GameOptions {
   physicsOverlay?: boolean;
   /** Large-text projector mode (bigger overlay fonts/markers). */
   largeText?: boolean;
+  /**
+   * Called for every run event the simulation emits (focusCharged,
+   * receiverLocked, photonDied, runEnd) plus synthesized `tir` events when
+   * the photon's path crosses a prism face above the critical angle.
+   */
+  onRunEvent?: (event: GameRunEvent) => void;
 }
 
 export interface Game {
@@ -114,6 +134,49 @@ function cloneElements(elements: readonly ElementData[]): ElementData[] {
   return JSON.parse(JSON.stringify(elements)) as ElementData[];
 }
 
+/**
+ * Detect total internal reflection crossings along the photon's path.
+ *
+ * The tracer does not tag TIR bounces, so the game re-walks the traced
+ * polyline against the scene's prism faces: each interior crossing is
+ * classified with Snell's law (per-channel index via the Cauchy model), and
+ * crossings above the critical angle are reported as `tir` events. The walk
+ * is pure geometry — deterministic and side-effect free.
+ */
+function detectTirCrossings(
+  scene: Scene,
+  points: readonly Vec2[],
+  channel: Beam["channel"],
+): number {
+  let count = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const segLen = Math.hypot(dx, dy);
+    if (segLen < 1e-9) continue;
+    const dir = { x: dx / segLen, y: dy / segLen };
+    const ray = makeRay(a, dir);
+    for (const prism of scene.prisms) {
+      for (const surface of prism.surfaces) {
+        const result = intersectRaySegment(ray, surface);
+        if (result.kind !== "hit" || result.t <= 1e-6 || result.t >= segLen - 1e-6) continue;
+        const nCh = channelIndexOf(prism.index, channel);
+        const facing = dot(dir, surface.normal);
+        // Outward normal against the incident ray (same convention as the tracer).
+        const n = facing < 0 ? surface.normal : { x: -surface.normal.x, y: -surface.normal.y };
+        const entering = facing < 0;
+        const n1 = entering ? 1 : nCh;
+        const n2 = entering ? nCh : 1;
+        const outcome = refract(dir, n, n1 / n2);
+        if (outcome.kind === "tir") count++;
+      }
+    }
+  }
+  return count;
+}
+
 /** Create a game bound to a 2D context and a level document. */
 export function createGame(
   ctx: CanvasRenderingContext2D,
@@ -152,6 +215,46 @@ export function createGame(
   let physicsOverlay = opts.physicsOverlay ?? false;
   let largeText = opts.largeText ?? false;
 
+  // --- Run-event plumbing: forward simulation events + synthesized TIR. ---
+  const onRunEvent = opts.onRunEvent;
+  let tirCrossings = 0;
+  let lastTraveled = 0;
+  let lastPathLength = 0;
+  let lastBeamId: string | null = null;
+
+  /** Emit a synthesized TIR event when the path gained new crossings. */
+  function emitTirEvents(): void {
+    if (!onRunEvent) return;
+    const state = run.state;
+    const beam = run.beams.find((b) => b.points.length >= 2);
+    const beamId = beam?.id ?? null;
+    const newPath =
+      beamId !== lastBeamId || state.pathLength < lastPathLength - 1e-9 || state.traveled < lastTraveled;
+    if (newPath) {
+      tirCrossings = beam ? detectTirCrossings(scene, beam.points, beam.channel) : 0;
+    }
+    lastBeamId = beamId;
+    lastTraveled = state.traveled;
+    lastPathLength = state.pathLength;
+    if (state.status !== "running" || !beam) return;
+    const reached = detectTirCrossings(scene, beam.points, beam.channel);
+    if (reached > tirCrossings) {
+      tirCrossings = reached;
+      onRunEvent({ type: "tir" });
+    }
+  }
+
+  /** Subscribe the host callback to the run controller's events. */
+  function bindRunEvents(): () => void {
+    if (!onRunEvent) return () => {};
+    const kinds: RunEvent["type"][] = ["focusCharged", "receiverLocked", "photonDied", "runEnd"];
+    const unsubs = kinds.map((kind) => run.on(kind, (event) => onRunEvent(event)));
+    return () => {
+      for (const unsub of unsubs) unsub();
+    };
+  }
+  let unbindRunEvents = bindRunEvents();
+
   // The untouched level snapshot: `resetLevel` restores elements from it.
   const pristineElements = cloneElements(level.elements);
   const history = createHistory();
@@ -162,6 +265,12 @@ export function createGame(
     // Rebuild the controller against the new scene. A fresh run keeps the
     // photon on the new path from the emitter; run progress resets with it.
     run = createRun(scene, runOpts);
+    unbindRunEvents();
+    unbindRunEvents = bindRunEvents();
+    tirCrossings = 0;
+    lastTraveled = 0;
+    lastPathLength = 0;
+    lastBeamId = null;
   }
 
   function findElement(id: string): ElementData | undefined {
@@ -339,6 +448,10 @@ export function createGame(
       run.reset();
       accumulator = 0;
       simTime = 0;
+      tirCrossings = 0;
+      lastTraveled = 0;
+      lastPathLength = 0;
+      lastBeamId = null;
     },
     resetLevel() {
       level.elements = cloneElements(pristineElements);
@@ -350,6 +463,10 @@ export function createGame(
       run.reset();
       accumulator = 0;
       simTime = 0;
+      tirCrossings = 0;
+      lastTraveled = 0;
+      lastPathLength = 0;
+      lastBeamId = null;
     },
     frame(dt) {
       // --- 1. Fixed-timestep simulation. ---
@@ -362,6 +479,9 @@ export function createGame(
         simTime += fixedDt;
       }
       if (subSteps === maxSubSteps) accumulator = 0; // drop the backlog
+
+      // --- 1b. Synthesized TIR events (the tracer does not tag them). ---
+      emitTirEvents();
 
       // --- 2. Continuous re-trace (the beam follows the player's edits). ---
       run.retarget();

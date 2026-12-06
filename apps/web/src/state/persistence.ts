@@ -48,12 +48,24 @@ export interface Settings {
   physicsOverlay: boolean;
   /** Large-text projector mode for classroom use. */
   largeText: boolean;
+  /** Audio: master volume 0..1. */
+  masterVolume: number;
+  /** Audio: ambience bus volume 0..1. */
+  ambienceVolume: number;
+  /** Audio: effects bus volume 0..1. */
+  effectsVolume: number;
+  /** Audio: mute everything. */
+  muted: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   unlockAll: false,
   physicsOverlay: false,
   largeText: false,
+  masterVolume: 0.8,
+  ambienceVolume: 0.5,
+  effectsVolume: 0.9,
+  muted: false,
 };
 
 /** An empty progress map. */
@@ -181,10 +193,18 @@ export function createPersistence(storage: StorageLike = createStorage()): Persi
     try {
       const parsed: unknown = JSON.parse(raw);
       if (isRecord(parsed)) {
+        const volume = (value: unknown, fallback: number): number =>
+          typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0, Math.min(1, value))
+            : fallback;
         return {
           unlockAll: parsed.unlockAll === true,
           physicsOverlay: parsed.physicsOverlay === true,
           largeText: parsed.largeText === true,
+          masterVolume: volume(parsed.masterVolume, DEFAULT_SETTINGS.masterVolume),
+          ambienceVolume: volume(parsed.ambienceVolume, DEFAULT_SETTINGS.ambienceVolume),
+          effectsVolume: volume(parsed.effectsVolume, DEFAULT_SETTINGS.effectsVolume),
+          muted: parsed.muted === true,
         };
       }
     } catch {
