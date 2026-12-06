@@ -7,7 +7,7 @@
   "emitter": {
     "id": "src",
     "kind": "emitter",
-    "position": { "x": 0, "y": 0 },
+    "position": { "x": 0, "y": 1 },
     "rotationDeg": 0,
     "params": { "beamWidth": 0, "intensity": 1, "channels": "G" }
   },
@@ -19,10 +19,9 @@
       "rotationDeg": 0,
       "params": {
         "vertices": [
-          { "x": -1.5, "y": 1 },
-          { "x": 1.5, "y": 1 },
-          { "x": 1.5, "y": -1 },
-          { "x": -1.5, "y": -1 }
+          { "x": 0, "y": 0 },
+          { "x": 2, "y": 0 },
+          { "x": 0, "y": 2 }
         ],
         "index": 1.8
       }
@@ -32,19 +31,19 @@
     {
       "id": "rx1",
       "kind": "receiver",
-      "position": { "x": 6, "y": 0 },
+      "position": { "x": 1, "y": -2 },
       "rotationDeg": 0,
       "params": { "radius": 0.6, "channels": "G", "minIntensity": 0.1 }
     }
   ],
   "hints": [
     "Inside dense glass, light past the critical angle cannot escape: it reflects perfectly.",
-    "Send the beam into the glass block at a steep angle so it bounces off the far face.",
-    "Total internal reflection loses no energy — the bounced beam still carries full intensity."
+    "Slide the glass block onto the beam so the beam enters the top face and meets the slanted face at 45 degrees.",
+    "Total internal reflection loses no energy — the bounced beam drops straight down onto the receiver."
   ],
   "solution": {
     "moves": [
-      { "op": "move", "id": "p1", "position": { "x": 3, "y": 0 } },
+      { "op": "move", "id": "p1", "position": { "x": 0, "y": 0 } },
       { "op": "rotate", "id": "p1", "rotationDeg": 0 }
     ]
   },

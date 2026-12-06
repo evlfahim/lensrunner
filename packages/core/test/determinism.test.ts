@@ -99,6 +99,16 @@ const EXPECTED_EXPORTS = [
   "trace",
   // run/simulate.ts
   "createRun",
+  // levels/schema.ts
+  "LEVEL_SCHEMA_VERSION",
+  "validateLevelFile",
+  "parseLevelFile",
+  // levels/solvability.ts
+  "applySolution",
+  "checkLevelSolvability",
+  // levels/levels.ts
+  "LEVEL_FILES",
+  "LEVEL_IDS",
 ] as const;
 
 describe("public exports", () => {

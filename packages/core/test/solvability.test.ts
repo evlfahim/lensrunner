@@ -50,8 +50,12 @@ describe("solvability: every level file", () => {
 
   it("LEVEL_FILES registry matches the files on disk", () => {
     expect(LEVEL_FILES.length).toBe(levelFiles.length);
-    for (let i = 0; i < levelFiles.length; i++) {
-      expect(LEVEL_FILES[i]).toEqual(levelFiles[i].doc);
+    const byId = new Map(levelFiles.map((l) => [(l.doc as { id: string }).id, l.doc]));
+    expect(LEVEL_FILES.length).toBe(byId.size);
+    for (const doc of LEVEL_FILES) {
+      const id = (doc as { id: string }).id;
+      expect(byId.has(id), `registry id ${id} missing on disk`).toBe(true);
+      expect(doc).toEqual(byId.get(id));
     }
   });
 
@@ -111,7 +115,8 @@ describe("solvability: schema gate", () => {
 
   it("parseLevelFile returns the typed document for a valid level", () => {
     const level = parseLevelFile(levelFiles[0].doc);
-    expect(level.id).toBe(LEVEL_IDS[0]);
+    expect(level.id).toBe((levelFiles[0].doc as { id: string }).id);
+    expect(LEVEL_IDS).toContain(level.id);
     expect(level.hints.length).toBe(3);
     expect(level.solution.moves.length).toBeGreaterThan(0);
   });
@@ -224,12 +229,12 @@ describe("solvability: applySolution", () => {
   });
 
   it("throws when move/rotate reference an unknown element", () => {
-    expect(() => applySolution(base, [{ op: "move", id: "ghost", position: { x: 0, y: 0 } }])).toThrow(
+    expect(() =>
+      applySolution(base, [{ op: "move", id: "ghost", position: { x: 0, y: 0 } }]),
+    ).toThrow(/unknown element id: ghost/);
+    expect(() => applySolution(base, [{ op: "rotate", id: "ghost", rotationDeg: 10 }])).toThrow(
       /unknown element id: ghost/,
     );
-    expect(() =>
-      applySolution(base, [{ op: "rotate", id: "ghost", rotationDeg: 10 }]),
-    ).toThrow(/unknown element id: ghost/);
   });
 });
 

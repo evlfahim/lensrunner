@@ -160,12 +160,18 @@ function checkMove(raw: unknown, path: string, issues: SchemaIssue[]): void {
         !isFiniteNumber(raw.position.x) ||
         !isFiniteNumber(raw.position.y)
       ) {
-        issues.push({ path: `${path}.position`, message: "move requires a finite {x, y} position" });
+        issues.push({
+          path: `${path}.position`,
+          message: "move requires a finite {x, y} position",
+        });
       }
       break;
     case "rotate":
       if (!isFiniteNumber(raw.rotationDeg)) {
-        issues.push({ path: `${path}.rotationDeg`, message: "rotate requires a finite rotationDeg" });
+        issues.push({
+          path: `${path}.rotationDeg`,
+          message: "rotate requires a finite rotationDeg",
+        });
       }
       break;
     case "remove":
@@ -222,7 +228,9 @@ export function validateLevelFile(doc: unknown): SchemaResult {
   if (!Array.isArray(doc.elements)) {
     issues.push({ path: "elements", message: "elements must be an array" });
   } else {
-    doc.elements.forEach((el, i) => checkElement(el, `elements[${i}]`, KNOWN_KINDS_EXCEPT_EMITTER, seenIds, issues));
+    doc.elements.forEach((el, i) =>
+      checkElement(el, `elements[${i}]`, KNOWN_KINDS_EXCEPT_EMITTER, seenIds, issues),
+    );
   }
 
   if (!Array.isArray(doc.receivers)) {

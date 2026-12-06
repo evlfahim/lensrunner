@@ -326,46 +326,75 @@ export function createRun(
   }
 
   /**
-   * Lock receivers at the end of the path. A receiver locks when the photon's
-   * path passes within its capture radius, the beam channel matches, and the
-   * beam intensity at the closest approach meets the receiver's threshold.
+   * Closest approach of a polyline to a point, plus the arc length at that
+   * point. Returns Infinity when the polyline is empty.
+   */
+  function closestApproach(
+    points: readonly Vec2[],
+    cum: readonly number[],
+    p: Vec2,
+  ): { distSq: number; arc: number } {
+    let bestDistSq = Infinity;
+    let bestArc = 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const abx = b.x - a.x;
+      const aby = b.y - a.y;
+      const abLenSq = abx * abx + aby * aby;
+      let t = 0;
+      if (abLenSq > 0) {
+        t = clamp01(((p.x - a.x) * abx + (p.y - a.y) * aby) / abLenSq);
+      }
+      const px = a.x + abx * t;
+      const py = a.y + aby * t;
+      const dx = p.x - px;
+      const dy = p.y - py;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestArc = cum[i - 1] + t * Math.sqrt(abLenSq);
+      }
+    }
+    return { distSq: bestDistSq, arc: bestArc };
+  }
+
+  /**
+   * Lock receivers at the end of the path. A receiver locks when a beam
+   * carrying its channel passes within its capture radius with intensity at
+   * the closest approach meeting the receiver's threshold. The photon's own
+   * path counts first; any other traced beam that captured the receiver also
+   * counts (this is what makes multi-channel levels — e.g. a prism fanning
+   * R/G/B into three color-keyed receivers — winnable by a single photon).
    * Winning requires every receiver locked.
    */
   function resolveEndOfPath(): void {
-    const beam = selectPhotonBeam(scene, beams);
-    if (beam !== null) {
-      for (const receiver of scene.receivers) {
-        const state = receiverStates[receiver.elementId];
-        if (!state || state.locked) continue;
+    const photonBeam = selectPhotonBeam(scene, beams);
+    for (const receiver of scene.receivers) {
+      const state = receiverStates[receiver.elementId];
+      if (!state || state.locked) continue;
+      let locked = false;
+      for (const beam of beams) {
+        if (beam.points.length < 2) continue;
         if (!receiver.channels.includes(beam.channel)) continue;
-        // Closest approach of the path to the receiver center.
-        let bestDistSq = Infinity;
-        let bestArc = 0;
-        for (let i = 1; i < path.length; i++) {
-          const a = path[i - 1];
-          const b = path[i];
-          const abx = b.x - a.x;
-          const aby = b.y - a.y;
-          const abLenSq = abx * abx + aby * aby;
-          let t = 0;
-          if (abLenSq > 0) {
-            t = clamp01(
-              ((receiver.center.x - a.x) * abx + (receiver.center.y - a.y) * aby) / abLenSq,
-            );
-          }
-          const px = a.x + abx * t;
-          const py = a.y + aby * t;
-          const dx = receiver.center.x - px;
-          const dy = receiver.center.y - py;
-          const dSq = dx * dx + dy * dy;
-          if (dSq < bestDistSq) {
-            bestDistSq = dSq;
-            bestArc = cum[i - 1] + t * Math.sqrt(abLenSq);
-          }
-        }
-        if (bestDistSq > receiver.radius * receiver.radius) continue;
-        const intensity = intensityAtDistance(intensities, cum, bestArc);
+        const beamCum = cumulativeLengths(beam.points);
+        const beamIntensities = vertexIntensities(beam, scene.emitter.intensity);
+        const approach = closestApproach(beam.points, beamCum, receiver.center);
+        if (approach.distSq > receiver.radius * receiver.radius) continue;
+        const intensity = intensityAtDistance(beamIntensities, beamCum, approach.arc);
         if (intensity < receiver.minIntensity) continue;
+        locked = true;
+        break;
+      }
+      // The photon's own path is authoritative even if the trace changed.
+      if (!locked && photonBeam !== null && receiver.channels.includes(photonBeam.channel)) {
+        const approach = closestApproach(path, cum, receiver.center);
+        if (approach.distSq <= receiver.radius * receiver.radius) {
+          const intensity = intensityAtDistance(intensities, cum, approach.arc);
+          if (intensity >= receiver.minIntensity) locked = true;
+        }
+      }
+      if (locked) {
         state.locked = true;
         state.charge = 1;
         emit({ type: "receiverLocked", receiverId: receiver.elementId });

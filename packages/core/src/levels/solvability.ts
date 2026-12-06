@@ -138,7 +138,10 @@ function levelRunOptions(level: LevelFile): RunOptions {
   return opts;
 }
 
-function makeRunOptions(level: LevelFile, opts: SolvabilityOptions): RunOptions & { trace?: TraceOptions } {
+function makeRunOptions(
+  level: LevelFile,
+  opts: SolvabilityOptions,
+): RunOptions & { trace?: TraceOptions } {
   const runOpts: RunOptions & { trace?: TraceOptions } = {
     ...levelRunOptions(level),
     ...opts.run,

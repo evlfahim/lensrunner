@@ -39,14 +39,14 @@
   "hints": [
     "Two mirrors can walk your beam around an obstacle.",
     "First mirror: turn the beam upward. Second mirror: turn it back toward the receiver.",
-    "Place m1 at (4, 0) rotated 45 degrees, then m2 at (4, 4) rotated -45 degrees."
+    "Place m1 at (4, 0) rotated 45 degrees, then m2 at (4, 4) rotated 225 degrees."
   ],
   "solution": {
     "moves": [
       { "op": "move", "id": "m1", "position": { "x": 4, "y": 0 } },
       { "op": "rotate", "id": "m1", "rotationDeg": 45 },
       { "op": "move", "id": "m2", "position": { "x": 4, "y": 4 } },
-      { "op": "rotate", "id": "m2", "rotationDeg": -45 }
+      { "op": "rotate", "id": "m2", "rotationDeg": 225 }
     ]
   },
   "run": { "photonSpeed": 4, "maxSteps": 36000 }

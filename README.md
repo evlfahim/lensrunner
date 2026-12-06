@@ -16,36 +16,49 @@ apps/web        @lensrunner/web  — Canvas 2D renderer, input and game states (
 
 ## Commands
 
-| Command             | What it does                    |
-| ------------------- | ------------------------------- |
-| `npm install`       | Install all workspaces          |
-| `npm run dev`       | Vite dev server for `apps/web`  |
-| `npm run build`     | Type-check + build core and web |
-| `npm test`          | Run all Vitest suites           |
-| `npm run lint`      | ESLint over the repo            |
-| `npm run format`    | Prettier write                  |
-| `npm run typecheck` | `tsc -b` across projects        |
+| Command                   | What it does                      |
+| ------------------------- | --------------------------------- |
+| `npm install`             | Install all workspaces            |
+| `npm run dev`             | Vite dev server for `apps/web`    |
+| `npm run build`           | Type-check + build core and web   |
+| `npm test`                | Run all Vitest suites             |
+| `npm test -- solvability` | Run the level solvability harness |
+| `npm run lint`            | ESLint over the repo              |
+| `npm run format`          | Prettier write                    |
+| `npm run typecheck`       | `tsc -b` across projects          |
+
+## Levels and solvability
+
+Level files live in `packages/core/src/levels/*.json` and are registered in
+campaign order by `LEVEL_FILES` / `LEVEL_IDS` (`levels.ts`). The schema
+(`schema.ts`) validates every document: version, emitter, elements, receivers,
+three hints, and an authored `solution.moves` list (`place` / `move` / `rotate`
+/ `remove`).
+
+The solvability harness (`solvability.ts`) proves each level is a real puzzle:
+
+1. `applySolution(doc, moves)` deep-copies the level and applies the authored
+   moves (throws on unknown element ids).
+2. `checkLevelSolvability(doc)` runs the schema gate, simulates the solved
+   level (every receiver must lock → status `won`) and the untouched level
+   (it must NOT accidentally complete), returning a report with human-readable
+   issues instead of throwing.
+
+`packages/core/test/solvability.test.ts` runs the harness over every level file
+on disk plus unit tests for the harness itself.
 
 ## Status
 
-Step 3 of the plan: the optical element model is defined in `packages/core`:
+Steps 1–9 of the plan are complete:
 
-- `src/elements/common.ts` — shared types: `ElementKind`, `ElementData` (pure JSON
-  data), `ValidatedElement`, `Surface`, `LensPlane`, `ElementGeometry`
-- `src/elements/definitions.ts` — one definition per kind (emitter, finite
-  double-sided mirror, thin convex/concave lens, convex-polygon prism, slit,
-  splitter, absorber, color receiver, moving gate) with param validation,
-  defaults, world-space geometry, and the `ELEMENT_REGISTRY`
-  (`getDefinition` / `hasKind` / `validateElementData` / `computeGeometry`).
-  `focusParallelRays()` implements the thin-lens model: parallel rays bend on
-  the lens plane and converge at the computed focal point (concave lenses
-  diverge from the virtual focus).
-- `src/elements/schema.ts` — `validateLevel()` JSON-schema validation for level
-  documents (unknown kinds, duplicate ids, misplaced emitter, malformed params
-  are reported as issues, never thrown).
-
-Covered by 20 unit tests including the required thin-lens focus proof (parallel
-rays pass through the focal point to 1e-9), registry completeness, geometry of
-mirrors/lenses/prisms/slits, and schema edge cases. Steps 1–2 (math/ray
-primitives, 43 tests) remain green; the ray tracer, run simulation and renderer
-land in later steps.
+- Math/ray primitives (`src/math`), the element model (`src/elements`), the
+  deterministic per-channel ray tracer (`src/tracer`), and the run simulation
+  (`src/run/simulate.ts` — photon advancing along the traced polyline, dying on
+  beam-break/sub-threshold energy, charging at focal points, locking
+  color-keyed receivers from any captured beam) are all implemented and tested.
+- The level schema, six tutorial levels (Reflection, Refraction, Focus,
+  Dispersion, TIR, Mixed) and the solvability harness are in place; every
+  shipped level is proven solvable by its authored solution and proven not to
+  complete untouched.
+- The Canvas 2D renderer, input, game states, audio and author mode land in
+  later steps.

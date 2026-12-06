@@ -7,7 +7,7 @@
   "emitter": {
     "id": "src",
     "kind": "emitter",
-    "position": { "x": 0, "y": 0 },
+    "position": { "x": -2.6, "y": 1.5 },
     "rotationDeg": 0,
     "params": { "beamWidth": 0, "intensity": 1, "channels": "RGB" }
   },
@@ -19,9 +19,9 @@
       "rotationDeg": 0,
       "params": {
         "vertices": [
-          { "x": -1, "y": 0.5 },
-          { "x": 0, "y": -1 },
-          { "x": 1, "y": 0.5 }
+          { "x": 0, "y": 0 },
+          { "x": 2, "y": 0 },
+          { "x": 0, "y": 2 }
         ],
         "index": 1.5
       }
@@ -31,34 +31,34 @@
     {
       "id": "rxR",
       "kind": "receiver",
-      "position": { "x": 8, "y": 0.4 },
+      "position": { "x": 3.5, "y": 0.9 },
       "rotationDeg": 0,
       "params": { "radius": 0.6, "channels": "R", "minIntensity": 0.05 }
     },
     {
       "id": "rxG",
       "kind": "receiver",
-      "position": { "x": 8, "y": 0 },
+      "position": { "x": 3.5, "y": 0.5 },
       "rotationDeg": 0,
       "params": { "radius": 0.6, "channels": "G", "minIntensity": 0.05 }
     },
     {
       "id": "rxB",
       "kind": "receiver",
-      "position": { "x": 8, "y": -0.4 },
+      "position": { "x": 3.5, "y": 0.1 },
       "rotationDeg": 0,
       "params": { "radius": 0.6, "channels": "B", "minIntensity": 0.05 }
     }
   ],
   "hints": [
     "A prism bends each color by a slightly different amount: blue most, red least.",
-    "Drop the prism into the white beam so all three channels enter the glass.",
-    "The receivers are stacked vertically: the prism fans the channels out for you."
+    "Drop the prism into the white beam and rotate it -30 degrees so the beam enters the long face.",
+    "The prism fans the channels out downward: red lands highest, blue lowest."
   ],
   "solution": {
     "moves": [
-      { "op": "move", "id": "p1", "position": { "x": 3, "y": 0 } },
-      { "op": "rotate", "id": "p1", "rotationDeg": 0 }
+      { "op": "move", "id": "p1", "position": { "x": 0, "y": 0 } },
+      { "op": "rotate", "id": "p1", "rotationDeg": -30 }
     ]
   },
   "run": { "photonSpeed": 4, "maxSteps": 36000 }
