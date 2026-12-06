@@ -203,11 +203,8 @@ export function createOverlay(opts: OverlayOptions): Overlay {
       ),
     );
     section.appendChild(
-      makeToggle(
-        "muted",
-        "Mute audio (M)",
-        "Mute all audio (ambience and effects)",
-        (checked) => machine.setMuted(checked),
+      makeToggle("muted", "Mute audio (M)", "Mute all audio (ambience and effects)", (checked) =>
+        machine.setMuted(checked),
       ),
     );
 

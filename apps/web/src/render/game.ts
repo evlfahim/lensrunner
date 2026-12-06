@@ -229,7 +229,9 @@ export function createGame(
     const beam = run.beams.find((b) => b.points.length >= 2);
     const beamId = beam?.id ?? null;
     const newPath =
-      beamId !== lastBeamId || state.pathLength < lastPathLength - 1e-9 || state.traveled < lastTraveled;
+      beamId !== lastBeamId ||
+      state.pathLength < lastPathLength - 1e-9 ||
+      state.traveled < lastTraveled;
     if (newPath) {
       tirCrossings = beam ? detectTirCrossings(scene, beam.points, beam.channel) : 0;
     }

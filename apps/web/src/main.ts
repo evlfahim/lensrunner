@@ -5,12 +5,13 @@ import {
   type ElementKind,
   type LevelFile,
 } from "@lensrunner/core";
+import { createGame, type Game, type GameRunEvent } from "./render/game.js";
 import {
-  createGame,
-  type Game,
-  type GameRunEvent,
-} from "./render/game.js";
-import { createAudioEngine, type AudioContextLike, type AudioEngine, type CueName } from "./audio/audio.js";
+  createAudioEngine,
+  type AudioContextLike,
+  type AudioEngine,
+  type CueName,
+} from "./audio/audio.js";
 import {
   attachDom,
   createInputController,
@@ -96,12 +97,7 @@ interface AudioFacade {
   resume(): void;
   setAmbience(active: boolean): void;
   playCue(name: CueName): void;
-  setMix(mix: {
-    master?: number;
-    ambience?: number;
-    effects?: number;
-    muted?: boolean;
-  }): void;
+  setMix(mix: { master?: number; ambience?: number; effects?: number; muted?: boolean }): void;
 }
 
 function createAudioFacade(engine: AudioEngine | null): AudioFacade {

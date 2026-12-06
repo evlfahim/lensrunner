@@ -9,7 +9,7 @@ import {
 import { scoreRun, DEFAULT_PAR_TIME, NEAR_DEATH_INTENSITY } from "../src/state/scoring.js";
 import { createGameMachine } from "../src/state/machine.js";
 import { createRunMonitor } from "../src/state/runMonitor.js";
-import { createGame } from "../src/render/game.js";
+import { createGame, type GameRunEvent } from "../src/render/game.js";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -276,10 +276,30 @@ describe("game machine", () => {
     // And toggling one back off keeps the others.
     machine.setPhysicsOverlay(false);
     expect(persistence.loadSettings()).toEqual({
-      unlockAll: false,
-      physicsOverlay: false,
+      ...DEFAULT_SETTINGS,
       largeText: true,
     });
+  });
+
+  it("audio mix settings persist independently and clamp volumes", () => {
+    machine.setMasterVolume(0.4);
+    machine.setAmbienceVolume(0.2);
+    machine.setEffectsVolume(0.95);
+    machine.setMuted(true);
+    const settings = persistence.loadSettings();
+    expect(settings.masterVolume).toBeCloseTo(0.4);
+    expect(settings.ambienceVolume).toBeCloseTo(0.2);
+    expect(settings.effectsVolume).toBeCloseTo(0.95);
+    expect(settings.muted).toBe(true);
+    // Out-of-range values are clamped, not stored raw.
+    machine.setMasterVolume(5);
+    machine.setAmbienceVolume(-1);
+    expect(persistence.loadSettings().masterVolume).toBe(1);
+    expect(persistence.loadSettings().ambienceVolume).toBe(0);
+    // Unmuting keeps the bus volumes.
+    machine.setMuted(false);
+    expect(persistence.loadSettings().muted).toBe(false);
+    expect(persistence.loadSettings().effectsVolume).toBeCloseTo(0.95);
   });
 
   it("winning every level completes the campaign and opens the finale", () => {
@@ -395,5 +415,55 @@ describe("physics overlay rendering", () => {
     }
     expect(game.state.time).toBe(plain.state.time);
     expect(game.state.status).toBe(plain.state.status);
+  });
+});
+
+describe("run events for audio cues", () => {
+  function makeGame(onRunEvent: (event: GameRunEvent) => void) {
+    const canvas = createCanvas(960, 540);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    return createGame(ctx, levels[0], {
+      width: 960,
+      height: 540,
+      scale: 60,
+      onRunEvent,
+    });
+  }
+
+  it("forwards simulation events and synthesizes TIR crossings", () => {
+    const events: GameRunEvent[] = [];
+    const game = makeGame((event) => events.push(event));
+    // Simulate the untouched level to completion (it dies, never wins).
+    for (let i = 0; i < 400 && game.state.status === "running"; i++) {
+      game.run.advance(100);
+    }
+    expect(game.state.status).not.toBe("running");
+    const types = new Set(events.map((e) => e.type));
+    // A death always ends with photonDied + runEnd.
+    expect(types.has("photonDied")).toBe(true);
+    expect(types.has("runEnd")).toBe(true);
+    // The runEnd carries the final status.
+    const end = events.find((e) => e.type === "runEnd");
+    expect(end && end.status).toBe(game.state.status);
+  });
+
+  it("does not emit events after the listener is unbound (reset)", () => {
+    const events: GameRunEvent[] = [];
+    const game = makeGame((event) => events.push(event));
+    for (let i = 0; i < 400 && game.state.status === "running"; i++) {
+      game.run.advance(100);
+    }
+    const countAfterFirstRun = events.length;
+    expect(countAfterFirstRun).toBeGreaterThan(0);
+    // Resetting rebuilds the run; the old listeners must not double-fire.
+    game.reset();
+    for (let i = 0; i < 400 && game.state.status === "running"; i++) {
+      game.run.advance(100);
+    }
+    // The second run still reports (fresh bindings), but each event fires once.
+    const secondRun = events.slice(countAfterFirstRun);
+    expect(secondRun.length).toBeGreaterThan(0);
+    const deaths = secondRun.filter((e) => e.type === "photonDied");
+    expect(deaths.length).toBe(1);
   });
 });

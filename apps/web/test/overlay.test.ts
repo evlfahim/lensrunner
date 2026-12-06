@@ -39,8 +39,12 @@ function makeElement(tag = "div"): HTMLElement {
       list.push(fn);
       listeners.set(kind, list);
     },
-    setAttribute(_name: string, _value: string) {
-      // no-op in the stub
+    setAttribute(name: string, value: string) {
+      // Record attributes so tests can find controls (e.g. aria-label).
+      (el as unknown as Record<string, unknown>)[`_attr_${name}`] = value;
+      if (name === "aria-label") {
+        (el as unknown as Record<string, unknown>)._aria = value;
+      }
     },
     click() {
       for (const fn of listeners.get("click") ?? []) fn();
@@ -227,6 +231,62 @@ describe("overlay screens", () => {
     const rebuilt = findToggle(nodes.root, "Physics overlay");
     const rebuiltInput = rebuilt!.children[0] as unknown as { checked: boolean };
     expect(rebuiltInput.checked).toBe(true);
+  });
+
+  it("mute toggle and audio mix sliders drive the persisted settings", () => {
+    const { nodes, machine, overlay, persistence } = boot();
+    findButton(nodes.root, "Start")!.click();
+
+    // Mute checkbox.
+    const muteToggle = findToggle(nodes.root, "Mute audio");
+    expect(muteToggle).toBeDefined();
+    const muteInput = muteToggle!.children[0] as unknown as {
+      checked: boolean;
+      change(): void;
+    };
+    muteInput.checked = true;
+    muteInput.change();
+    expect(machine.state.settings.muted).toBe(true);
+    expect(persistence.loadSettings().muted).toBe(true);
+
+    // Mix sliders: find range inputs by aria-label via a depth-first walk.
+    const findSlider = (label: string): HTMLElement | undefined => {
+      const walk = (el: HTMLElement): HTMLElement | undefined => {
+        for (const child of el.children) {
+          if (child.tagName === "INPUT" && child.type === "range" && child._aria === label) {
+            return child;
+          }
+          const found = walk(child);
+          if (found) return found;
+        }
+        return undefined;
+      };
+      return walk(nodes.root);
+    };
+    // The stub records setAttribute values on `_aria` for range inputs.
+    const master = findSlider("Master volume");
+    const ambience = findSlider("Ambience volume");
+    const effects = findSlider("Effects volume");
+    expect(master).toBeDefined();
+    expect(ambience).toBeDefined();
+    expect(effects).toBeDefined();
+    (master as unknown as { value: string }).value = "0.35";
+    master!.change();
+    (ambience as unknown as { value: string }).value = "0.15";
+    ambience!.change();
+    (effects as unknown as { value: string }).value = "0.75";
+    effects!.change();
+    const settings = persistence.loadSettings();
+    expect(settings.masterVolume).toBeCloseTo(0.35);
+    expect(settings.ambienceVolume).toBeCloseTo(0.15);
+    expect(settings.effectsVolume).toBeCloseTo(0.75);
+    // Mute survived the slider changes.
+    expect(persistence.loadSettings().muted).toBe(true);
+
+    // Sliders reflect persisted values after a rebuild.
+    overlay.refresh();
+    const rebuiltMaster = findSlider("Master volume");
+    expect((rebuiltMaster as unknown as { value: string }).value).toBe("0.35");
   });
 
   it("results screen shows stars and criteria after a win", () => {

@@ -96,9 +96,18 @@ The Canvas 2D renderer lives in `apps/web/src/render`:
   line.
 - `state/runMonitor.ts` — watches a run, tracks min beam intensity and added
   optics, and hands one scored result to the machine per run.
+- `audio/audio.ts` — procedural WebAudio engine, no asset downloads: a soft
+  ambience drone (detuned sines + slow tremolo LFO) that fades in/out with the
+  run, and five synthesized cues (focus lock arpeggio, TIR ping bell, receiver
+  charge chime, photon death fall + noise burst, run-won arpeggio). Three
+  independent gain buses (master / ambience / effects) with clamped volume
+  setters and mute; DOM-agnostic via an `AudioContextLike` interface so tests
+  inject a fake context and the headless benchmark never touches WebAudio.
 - `main.ts` wires it all together: the frame loop only simulates while the
   machine is in "running", Escape/P toggles pause, F toggles the physics
-  overlay (persisted), and finished runs are scored, persisted and shown on
+  overlay (persisted), M toggles audio mute (persisted), run events (focus
+  charge, TIR crossings, receiver locks, photon death, run end) trigger the
+  matching audio cues, and finished runs are scored, persisted and shown on
   the results screen.
 
 `npm run bench:render` runs 600 measured frames (after 120 warmup) against a
@@ -109,7 +118,7 @@ budget.
 
 ## Status
 
-Steps 1–14 of the plan are complete:
+Steps 1–15 of the plan are complete:
 
 - Math/ray primitives (`src/math`), the element model (`src/elements`), the
   deterministic per-channel ray tracer (`src/tracer`), and the run simulation
@@ -135,4 +144,8 @@ Steps 1–14 of the plan are complete:
   points, per-channel index of refraction, intensity readouts, a large-text
   projector setting and the unlock-all toggle — all persisted, toggled with
   F or from the level-select panel, and benchmarked inside the 60fps budget.
-- Audio, author mode and the remaining hardening land in later steps.
+- Procedural WebAudio is implemented: ambience drone plus focus-lock, TIR
+  ping, receiver-charge, photon-death and run-won cues, with independent
+  master/ambience/effects volumes and a mute setting (M key or the level-
+  select panel), all persisted.
+- Author mode and the remaining hardening land in later steps.
